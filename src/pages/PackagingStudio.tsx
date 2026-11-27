@@ -28,6 +28,7 @@ import {
   Loader2
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
+import { SEO } from '../components/SEO';
 import {
   PackagingCategory,
   PackagingDesignConfig,
@@ -444,6 +445,7 @@ export function PackagingStudio() {
   if (loading) {
     return (
       <div className="min-h-screen bg-zinc-950 flex items-center justify-center p-4 text-white">
+        <SEO title="Packaging Studio" noindex />
         <div className="flex flex-col items-center gap-4">
           <div className="w-10 h-10 border-4 border-orange-500 border-t-transparent rounded-full animate-spin" />
           <p className="text-sm text-zinc-400 font-medium">Loading Packaging Print Studio...</p>
@@ -455,6 +457,7 @@ export function PackagingStudio() {
   if (!isAdmin) {
     return (
       <div className="min-h-screen bg-zinc-50 flex items-center justify-center p-4">
+        <SEO title="Packaging Studio" noindex />
         <div className="bg-white p-8 rounded-2xl border border-zinc-200 shadow-sm text-center max-w-md w-full space-y-4">
           <div className="w-14 h-14 bg-orange-100 text-orange-600 rounded-2xl flex items-center justify-center mx-auto">
             <Box className="w-7 h-7" />
@@ -505,6 +508,7 @@ export function PackagingStudio() {
 
   return (
     <div className="min-h-screen lg:h-screen flex flex-col bg-zinc-100 text-zinc-900 overflow-x-hidden">
+      <SEO title="Packaging Studio" noindex />
       {/* TOP STUDIO COMMAND BAR (hidden on paper print) */}
       <header className="h-auto lg:h-14 shrink-0 bg-zinc-950 text-white border-b border-zinc-800 px-3 sm:px-5 py-2.5 lg:py-0 flex flex-wrap items-center justify-between gap-3 print:hidden">
         {/* Left: Back + Breadcrumb + Active Format */}

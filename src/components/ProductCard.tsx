@@ -37,7 +37,7 @@ export function ProductCard({ product, onQuickView }: ProductCardProps) {
         <Link to={`/product/${product.id}`} aria-label={`View details for ${product.name}`} className="block h-full">
           <ImageWithSkeleton
             src={product.image}
-            alt={`${product.brand} ${product.name}`}
+            alt={`${product.brand} ${product.name}${product.color ? ` in ${product.color}` : ''}`}
             className="object-cover w-full h-full group-hover:scale-110 transition-transform duration-700 ease-out"
             containerClassName="w-full h-full"
             loading="lazy"

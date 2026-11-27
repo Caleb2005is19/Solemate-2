@@ -34,6 +34,7 @@ import { ManualProductAssignerModal } from '../components/admin/ManualProductAss
 import { GroundedAiReviewModal, GroundedAiDetectionResult } from '../components/admin/GroundedAiReviewModal';
 import { BackgroundJobsPanel } from '../components/admin/BackgroundJobsPanel';
 import { BatchProgressBanner } from '../components/admin/BatchProgressBanner';
+import { SEO } from '../components/SEO';
 import { CatalogBatchJob } from '../services/types';
 
 export function Dashboard({ role }: { role: 'admin' | 'seller' }) {
@@ -107,6 +108,7 @@ export function Dashboard({ role }: { role: 'admin' | 'seller' }) {
   if (loading) {
     return (
       <div className="min-h-screen bg-zinc-50 flex items-center justify-center p-4">
+        <SEO title={role === 'admin' ? 'Admin Portal' : 'Seller Portal'} noindex />
         <div className="flex flex-col items-center gap-4">
           <div className="w-12 h-12 border-4 border-orange-500 border-t-transparent rounded-full animate-spin"></div>
           <p className="text-zinc-500 font-medium">Loading dashboard...</p>
@@ -118,6 +120,7 @@ export function Dashboard({ role }: { role: 'admin' | 'seller' }) {
   if (role === 'admin' && !isAdmin) {
     return (
       <div className="min-h-screen bg-zinc-50 flex items-center justify-center p-4">
+        <SEO title="Admin Portal" noindex />
         <div className="bg-white p-8 rounded-2xl border border-zinc-200 shadow-sm text-center max-w-md w-full">
           <div className="w-16 h-16 bg-orange-100 text-orange-500 rounded-full flex items-center justify-center mx-auto mb-4">
             <LayoutDashboard className="w-8 h-8" />
@@ -138,6 +141,7 @@ export function Dashboard({ role }: { role: 'admin' | 'seller' }) {
   if (role === 'seller' && (!currentSellerId || !currentSeller || currentSellerId !== authorizedSellerId)) {
     return (
       <div className="min-h-screen bg-zinc-50 flex items-center justify-center p-4">
+        <SEO title="Seller Portal" noindex />
         <div className="bg-white p-8 rounded-2xl border border-zinc-200 shadow-sm text-center max-w-md w-full">
           <div className="w-16 h-16 bg-red-100 text-red-500 rounded-full flex items-center justify-center mx-auto mb-4">
             <X className="w-8 h-8" />
@@ -496,6 +500,7 @@ export function Dashboard({ role }: { role: 'admin' | 'seller' }) {
 
   return (
     <div className="min-h-screen bg-zinc-50 flex flex-col md:flex-row">
+      <SEO title={role === 'admin' ? 'Admin Portal' : 'Seller Portal'} noindex />
       {/* Sidebar */}
       <div className="w-full md:w-64 bg-zinc-900 text-white flex flex-col print:hidden">
         <div className="p-6 border-b border-zinc-800">

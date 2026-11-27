@@ -449,6 +449,7 @@ export function Checkout() {
   if (isSubmitted) {
     return (
       <div className="min-h-[80vh] flex flex-col items-center justify-center px-4 text-center relative overflow-hidden">
+        <SEO title="Order Confirmed" noindex />
         {/* Celebration Particles */}
         {[...Array(12)].map((_, i) => (
           <motion.div
@@ -556,6 +557,7 @@ export function Checkout() {
   if (!currentUser && featureToggles?.enableGuestCheckout === false) {
     return (
       <div className="min-h-[75vh] flex flex-col items-center justify-center p-6 text-center max-w-md mx-auto my-12 animate-in fade-in zoom-in-95 duration-500 font-sans">
+        <SEO title="Sign In to Checkout" noindex />
         <div className="w-20 h-20 bg-orange-50 text-orange-500 rounded-[2rem] flex items-center justify-center mb-6 shadow-md shadow-orange-50/50">
           <UserCircle className="w-10 h-10" />
         </div>
@@ -579,6 +581,7 @@ export function Checkout() {
   if (items.length === 0) {
     return (
       <div className="min-h-[60vh] flex flex-col items-center justify-center px-4 text-center">
+        <SEO title="Checkout" noindex />
         <h2 className="text-2xl font-bold text-zinc-900 mb-4">Your cart is empty</h2>
         <Link
           to="/shop"
@@ -592,9 +595,10 @@ export function Checkout() {
 
   return (
     <div className="min-h-screen bg-zinc-50 py-12">
-      <SEO 
-        title="Checkout - Secure Payment | Solemate.co.ke"
-        description="Securely complete your purchase at Solemate.co.ke. We offer M-Pesa and card payments with fast delivery across Kenya."
+      <SEO
+        title="Checkout"
+        description="Complete your footwear order with M-Pesa or card checkout."
+        noindex
       />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="mb-8">

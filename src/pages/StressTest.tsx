@@ -8,6 +8,7 @@ import {
 import api from '../services/api';
 import { db } from '../firebase';
 import { collection, getDocs, limit, query } from 'firebase/firestore';
+import { SEO } from '../components/SEO';
 
 interface Metric {
   time: string;
@@ -95,6 +96,7 @@ export function StressTest() {
 
   return (
     <div className="min-h-screen bg-zinc-50 pt-24 pb-12 px-4 sm:px-6 lg:px-8">
+      <SEO title="System Stress Test" noindex />
       <div className="max-w-7xl mx-auto">
         <div className="flex flex-col md:flex-row md:items-center justify-between mb-8 gap-4">
           <div>

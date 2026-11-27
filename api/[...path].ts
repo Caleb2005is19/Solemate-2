@@ -2118,6 +2118,479 @@ app.post('/api/whatsapp/notify', async (req, res) => {
   }
 });
 
+// ==========================================
+// Dynamic Technical SEO Endpoints (Sitemap, Merchant Feed, Crawler Pre-render)
+// ==========================================
+const SEO_CANONICAL_ORIGIN = 'https://solemate.co.ke';
+
+function escapeXml(str: unknown): string {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function escapeHtmlAttr(str: unknown): string {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function slugifySeoCategory(input: string): string {
+  return String(input || '')
+    .toLowerCase()
+    .trim()
+    .replace(/&/g, 'and')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+function safeSitemapLastmod(rawDate: unknown): string | null {
+  if (!rawDate) return null;
+  try {
+    let dateObj: Date | null = null;
+    if (typeof (rawDate as any)?.toDate === 'function') {
+      dateObj = (rawDate as any).toDate();
+    } else {
+      const parsed = new Date(String(rawDate));
+      if (!Number.isNaN(parsed.getTime())) {
+        dateObj = parsed;
+      }
+    }
+    if (!dateObj || Number.isNaN(dateObj.getTime())) return null;
+    return dateObj.toISOString().split('T')[0];
+  } catch {
+    return null;
+  }
+}
+
+function isPublicProductDoc(data: any): boolean {
+  if (!data || typeof data !== 'object') return false;
+  if (data.published === false || data.hidden === true || data.isPrivate === true) return false;
+  if (typeof data.status === 'string' && data.status.toLowerCase() === 'draft') return false;
+  return Boolean(data.name);
+}
+
+// 1. Dynamic XML Sitemap (excludes checkout, admin, seller, account, and search-filter URLs)
+async function handleSitemapRequest(_req: express.Request, res: express.Response) {
+  const staticUrls: { loc: string; changefreq: string; priority: string; lastmod?: string | null }[] = [
+    { loc: `${SEO_CANONICAL_ORIGIN}/`, changefreq: 'daily', priority: '1.0' },
+    { loc: `${SEO_CANONICAL_ORIGIN}/shop`, changefreq: 'daily', priority: '0.9' },
+    { loc: `${SEO_CANONICAL_ORIGIN}/shop/men`, changefreq: 'daily', priority: '0.8' },
+    { loc: `${SEO_CANONICAL_ORIGIN}/shop/women`, changefreq: 'daily', priority: '0.8' },
+    { loc: `${SEO_CANONICAL_ORIGIN}/shop/kids`, changefreq: 'weekly', priority: '0.7' },
+    { loc: `${SEO_CANONICAL_ORIGIN}/shop/sneakers`, changefreq: 'daily', priority: '0.8' },
+    { loc: `${SEO_CANONICAL_ORIGIN}/shop/running`, changefreq: 'weekly', priority: '0.7' },
+    { loc: `${SEO_CANONICAL_ORIGIN}/shop/lifestyle`, changefreq: 'weekly', priority: '0.7' },
+    { loc: `${SEO_CANONICAL_ORIGIN}/shop/boots`, changefreq: 'weekly', priority: '0.7' },
+    { loc: `${SEO_CANONICAL_ORIGIN}/delivery-returns`, changefreq: 'monthly', priority: '0.6' },
+    { loc: `${SEO_CANONICAL_ORIGIN}/size-guide`, changefreq: 'monthly', priority: '0.6' },
+    { loc: `${SEO_CANONICAL_ORIGIN}/faq`, changefreq: 'monthly', priority: '0.6' },
+    { loc: `${SEO_CANONICAL_ORIGIN}/privacy-policy`, changefreq: 'yearly', priority: '0.3' },
+    { loc: `${SEO_CANONICAL_ORIGIN}/terms-of-service`, changefreq: 'yearly', priority: '0.3' },
+  ];
+
+  const seenLocs = new Set(staticUrls.map((u) => u.loc));
+  const productUrls: typeof staticUrls = [];
+
+  if (db) {
+    try {
+      const snap = await db.collection('products').get();
+      snap.forEach((doc) => {
+        const data = doc.data();
+        if (!isPublicProductDoc(data)) return;
+
+        if (data.category) {
+          const catSlug = slugifySeoCategory(data.category);
+          const catLoc = `${SEO_CANONICAL_ORIGIN}/shop/${catSlug}`;
+          if (catSlug && !seenLocs.has(catLoc)) {
+            seenLocs.add(catLoc);
+            staticUrls.push({ loc: catLoc, changefreq: 'weekly', priority: '0.7' });
+          }
+        }
+
+        const productLoc = `${SEO_CANONICAL_ORIGIN}/product/${encodeURIComponent(doc.id)}`;
+        if (!seenLocs.has(productLoc)) {
+          seenLocs.add(productLoc);
+          productUrls.push({
+            loc: productLoc,
+            changefreq: 'weekly',
+            priority: '0.8',
+            lastmod: safeSitemapLastmod(data.updatedAt || data.createdAt),
+          });
+        }
+      });
+    } catch (err: any) {
+      console.warn('[SEO Sitemap] Firestore product query skipped:', err.message);
+    }
+  }
+
+  const allUrls = [...staticUrls, ...productUrls];
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${allUrls
+  .map(
+    (entry) => `  <url>
+    <loc>${escapeXml(entry.loc)}</loc>${entry.lastmod ? `\n    <lastmod>${escapeXml(entry.lastmod)}</lastmod>` : ''}
+    <changefreq>${entry.changefreq}</changefreq>
+    <priority>${entry.priority}</priority>
+  </url>`
+  )
+  .join('\n')}
+</urlset>`;
+
+  res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
+  res.send(xml);
+}
+
+app.get('/sitemap.xml', handleSitemapRequest);
+app.get('/api/sitemap.xml', handleSitemapRequest);
+
+// 2. Google Merchant Center RSS 2.0 Product Feed (KES)
+async function handleMerchantFeedRequest(_req: express.Request, res: express.Response) {
+  const itemsXml: string[] = [];
+
+  if (db) {
+    try {
+      const snap = await db.collection('products').get();
+      snap.forEach((doc) => {
+        const data = doc.data();
+        if (!isPublicProductDoc(data)) return;
+
+        const priceNum = Number(data.price);
+        const imageUrl = typeof data.image === 'string' ? data.image.trim() : '';
+        if (!priceNum || Number.isNaN(priceNum) || priceNum <= 0) return;
+        if (!imageUrl.startsWith('http://') && !imageUrl.startsWith('https://')) return;
+
+        const availability =
+          data.inStock === false || (typeof data.stock === 'number' && data.stock <= 0)
+            ? 'out_of_stock'
+            : 'in_stock';
+
+        const brand =
+          data.brand && String(data.brand).trim() && String(data.brand).trim() !== 'To Be Verified'
+            ? String(data.brand).trim()
+            : 'Solemate';
+
+        const description = (data.description && String(data.description).trim())
+          ? String(data.description).trim().slice(0, 4900)
+          : `${brand} ${String(data.name).trim()} available at Solemate Kenya.`;
+
+        const productLink = `${SEO_CANONICAL_ORIGIN}/product/${encodeURIComponent(doc.id)}`;
+        const extraImages = Array.isArray(data.images)
+          ? data.images
+              .filter((img: unknown) => typeof img === 'string' && (img.startsWith('http://') || img.startsWith('https://')) && img !== imageUrl)
+              .slice(0, 3)
+          : [];
+
+        itemsXml.push(`    <item>
+      <g:id>${escapeXml(doc.id)}</g:id>
+      <g:title>${escapeXml(String(data.name).trim().slice(0, 150))}</g:title>
+      <g:description>${escapeXml(description)}</g:description>
+      <g:link>${escapeXml(productLink)}</g:link>
+      <g:image_link>${escapeXml(imageUrl)}</g:image_link>
+${extraImages.map((img: string) => `      <g:additional_image_link>${escapeXml(img)}</g:additional_image_link>`).join('\n')}
+      <g:availability>${availability}</g:availability>
+      <g:price>${Math.round(priceNum)} KES</g:price>
+      <g:brand>${escapeXml(brand)}</g:brand>
+      <g:condition>new</g:condition>
+      <g:google_product_category>Apparel &amp; Accessories &gt; Shoes</g:google_product_category>
+    </item>`);
+      });
+    } catch (err: any) {
+      console.warn('[SEO Merchant Feed] Firestore query failed:', err.message);
+    }
+  }
+
+  const feedXml = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">
+  <channel>
+    <title>Solemate Kenya Product Feed</title>
+    <link>${SEO_CANONICAL_ORIGIN}/shop</link>
+    <description>Sneakers and footwear catalog from Solemate Kenya priced in KES.</description>
+${itemsXml.join('\n')}
+  </channel>
+</rss>`;
+
+  res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
+  res.send(feedXml);
+}
+
+app.get('/merchant-feed.xml', handleMerchantFeedRequest);
+app.get('/api/merchant-feed.xml', handleMerchantFeedRequest);
+
+// 3. Server-Side Metadata & Initial HTML Snapshot Builder for /product/:id and /shop/:collection
+export interface SeoPageRenderResult {
+  statusCode: number;
+  title: string;
+  description: string;
+  canonicalUrl: string;
+  ogType: 'website' | 'product';
+  ogImage: string;
+  noindex: boolean;
+  schemas: Record<string, unknown>[];
+  bodyHtml: string;
+}
+
+export async function buildSeoMetadata(rawPath: string): Promise<SeoPageRenderResult | null> {
+  const cleanPath = (rawPath || '/').split('?')[0].replace(/\/+$/, '') || '/';
+
+  // Product detail route
+  if (cleanPath.startsWith('/product/')) {
+    const productId = decodeURIComponent(cleanPath.slice('/product/'.length).split('/')[0] || '');
+    if (!productId || !db) return null;
+
+    try {
+      const docSnap = await db.collection('products').doc(productId).get();
+      if (!docSnap.exists || !isPublicProductDoc(docSnap.data())) {
+        return {
+          statusCode: 404,
+          title: 'Product Not Found | Solemate Kenya',
+          description: 'The requested product is unavailable or has been removed.',
+          canonicalUrl: `${SEO_CANONICAL_ORIGIN}/shop`,
+          ogType: 'website',
+          ogImage: `${SEO_CANONICAL_ORIGIN}/logo.svg`,
+          noindex: true,
+          schemas: [],
+          bodyHtml: `<main style="max-width:720px;margin:64px auto;padding:24px;font-family:Inter,sans-serif"><h1>Product Not Found</h1><p>This footwear listing is currently unavailable.</p><p><a href="${SEO_CANONICAL_ORIGIN}/shop">Browse all sneakers &amp; shoes</a></p></main>`,
+        };
+      }
+
+      const data = docSnap.data()!;
+      const canonicalUrl = `${SEO_CANONICAL_ORIGIN}/product/${encodeURIComponent(docSnap.id)}`;
+      const brand = data.brand ? String(data.brand).trim() : '';
+      const name = String(data.name || '').trim();
+      const color = data.color ? String(data.color).trim() : '';
+      const category = data.category ? String(data.category).trim() : 'Sneakers';
+      const categorySlug = slugifySeoCategory(category) || 'sneakers';
+      const price = Number(data.price) || 0;
+      const inStock = data.inStock !== false && (typeof data.stock !== 'number' || data.stock > 0);
+      const image = typeof data.image === 'string' && data.image.startsWith('http')
+        ? data.image
+        : `${SEO_CANONICAL_ORIGIN}/logo.svg`;
+      const descText = String(data.description || '').trim();
+
+      let reviews: any[] = [];
+      try {
+        const revSnap = await db.collection('products').doc(productId).collection('reviews').get();
+        reviews = revSnap.docs.map((d) => d.data());
+      } catch {}
+
+      const avgRating =
+        reviews.length > 0
+          ? Number((reviews.reduce((acc, r) => acc + (Number(r.rating) || 0), 0) / reviews.length).toFixed(1))
+          : null;
+
+      const productSchema: Record<string, unknown> = {
+        '@context': 'https://schema.org/',
+        '@type': 'Product',
+        name,
+        image: [image, ...(Array.isArray(data.images) ? data.images : [])].filter(Boolean),
+        description: descText || `${brand} ${name}`.trim(),
+        sku: docSnap.id,
+        category,
+        ...(color ? { color } : {}),
+        ...(brand ? { brand: { '@type': 'Brand', name: brand } } : {}),
+        offers: {
+          '@type': 'Offer',
+          url: canonicalUrl,
+          priceCurrency: 'KES',
+          price,
+          itemCondition: 'https://schema.org/NewCondition',
+          availability: inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+        },
+        ...(reviews.length > 0 && avgRating !== null
+          ? {
+              aggregateRating: {
+                '@type': 'AggregateRating',
+                ratingValue: avgRating,
+                reviewCount: reviews.length,
+              },
+            }
+          : {}),
+      };
+
+      const breadcrumbSchema = {
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: `${SEO_CANONICAL_ORIGIN}/` },
+          { '@type': 'ListItem', position: 2, name: 'Shop', item: `${SEO_CANONICAL_ORIGIN}/shop` },
+          { '@type': 'ListItem', position: 3, name: category, item: `${SEO_CANONICAL_ORIGIN}/shop/${categorySlug}` },
+          { '@type': 'ListItem', position: 4, name, item: canonicalUrl },
+        ],
+      };
+
+      const metaDesc = `${brand ? `${brand} ` : ''}${name}${color ? ` (${color})` : ''} — KES ${price.toLocaleString('en-KE')}. ${descText.slice(0, 130)}`.trim();
+
+      return {
+        statusCode: 200,
+        title: `${brand ? `${brand} ` : ''}${name} | Solemate Kenya`,
+        description: metaDesc,
+        canonicalUrl,
+        ogType: 'product',
+        ogImage: image,
+        noindex: false,
+        schemas: [productSchema, breadcrumbSchema],
+        bodyHtml: `<main style="max-width:960px;margin:32px auto;padding:24px;font-family:Inter,sans-serif">
+  <nav aria-label="Breadcrumb"><a href="${SEO_CANONICAL_ORIGIN}/">Home</a> / <a href="${SEO_CANONICAL_ORIGIN}/shop">Shop</a> / <a href="${SEO_CANONICAL_ORIGIN}/shop/${escapeHtmlAttr(categorySlug)}">${escapeHtmlAttr(category)}</a> / <span>${escapeHtmlAttr(name)}</span></nav>
+  <h1>${escapeHtmlAttr(name)}</h1>
+  <p><strong>${escapeHtmlAttr(brand)}</strong> &bull; ${escapeHtmlAttr(data.gender || 'Unisex')} &bull; ${escapeHtmlAttr(category)}</p>
+  <p><strong>KES ${price.toLocaleString('en-KE')}</strong> &mdash; ${inStock ? 'In Stock' : 'Out of Stock'}</p>
+  <img src="${escapeHtmlAttr(image)}" alt="${escapeHtmlAttr(`${brand} ${name}`)}" style="max-width:480px;height:auto;border-radius:16px" />
+  <p>${escapeHtmlAttr(descText)}</p>
+</main>`,
+      };
+    } catch (err: any) {
+      console.warn('[SEO Pre-render] Product lookup failed:', err.message);
+      return null;
+    }
+  }
+
+  // Shop & Collection routes
+  if (cleanPath === '/shop' || cleanPath.startsWith('/shop/')) {
+    const slug = cleanPath === '/shop' ? '' : slugifySeoCategory(cleanPath.slice('/shop/'.length));
+    const readable = slug ? slug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : 'All Footwear';
+    const canonicalUrl = slug ? `${SEO_CANONICAL_ORIGIN}/shop/${slug}` : `${SEO_CANONICAL_ORIGIN}/shop`;
+    const title = slug ? `${readable} Shoes & Sneakers in Kenya | Solemate Kenya` : 'Shop Sneakers & Footwear in Kenya | Solemate Kenya';
+    const description = slug
+      ? `Browse ${readable.toLowerCase()} footwear available at Solemate Kenya. View KES prices, sizes, and delivery options across Kenya.`
+      : 'Browse sneakers, running shoes, lifestyle trainers, and boots at Solemate Kenya with KES pricing and M-Pesa checkout.';
+
+    let matchingProducts: any[] = [];
+    if (db) {
+      try {
+        const snap = await db.collection('products').get();
+        snap.forEach((doc) => {
+          const data = doc.data();
+          if (!isPublicProductDoc(data)) return;
+          if (!slug) {
+            matchingProducts.push({ id: doc.id, ...data });
+          } else if (
+            ['men', 'women', 'kids', 'unisex'].includes(slug) &&
+            (slugifySeoCategory(data.gender || '') === slug || (slug !== 'kids' && slugifySeoCategory(data.gender || '') === 'unisex'))
+          ) {
+            matchingProducts.push({ id: doc.id, ...data });
+          } else if (slugifySeoCategory(data.category || '') === slug) {
+            matchingProducts.push({ id: doc.id, ...data });
+          }
+        });
+      } catch {}
+    }
+
+    const collectionSchema = {
+      '@context': 'https://schema.org',
+      '@type': 'CollectionPage',
+      name: readable,
+      description,
+      url: canonicalUrl,
+      mainEntity: {
+        '@type': 'ItemList',
+        itemListElement: matchingProducts.slice(0, 12).map((p, idx) => ({
+          '@type': 'ListItem',
+          position: idx + 1,
+          url: `${SEO_CANONICAL_ORIGIN}/product/${encodeURIComponent(p.id)}`,
+          name: p.name,
+        })),
+      },
+    };
+
+    const itemsHtml = matchingProducts
+      .slice(0, 24)
+      .map(
+        (p) =>
+          `<li><a href="${SEO_CANONICAL_ORIGIN}/product/${encodeURIComponent(p.id)}">${escapeHtmlAttr(p.brand ? `${p.brand} ${p.name}` : p.name)} — KES ${Number(p.price || 0).toLocaleString('en-KE')}</a></li>`
+      )
+      .join('');
+
+    return {
+      statusCode: 200,
+      title,
+      description,
+      canonicalUrl,
+      ogType: 'website',
+      ogImage: `${SEO_CANONICAL_ORIGIN}/logo.svg`,
+      noindex: false,
+      schemas: [collectionSchema],
+      bodyHtml: `<main style="max-width:960px;margin:32px auto;padding:24px;font-family:Inter,sans-serif">
+  <h1>${escapeHtmlAttr(readable)} in Kenya</h1>
+  <p>${escapeHtmlAttr(description)}</p>
+  <ul>${itemsHtml}</ul>
+</main>`,
+    };
+  }
+
+  return null;
+}
+
+app.get('/api/seo-page', async (req, res) => {
+  const targetPath = typeof req.query.path === 'string' ? req.query.path : '/';
+  const meta = await buildSeoMetadata(targetPath);
+
+  if (!meta) {
+    return res.status(200).type('html').send(`<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Solemate Kenya | Shop Sneakers &amp; Footwear Online</title>
+    <meta name="description" content="Explore sneakers, running shoes, boots, and casual footwear at Solemate Kenya." />
+    <link rel="canonical" href="${SEO_CANONICAL_ORIGIN}/" />
+  </head>
+  <body>
+    <main style="max-width:720px;margin:48px auto;padding:24px;font-family:Inter,sans-serif">
+      <h1>Solemate Kenya</h1>
+      <p><a href="${SEO_CANONICAL_ORIGIN}/shop">Browse Footwear Catalog</a></p>
+    </main>
+  </body>
+</html>`);
+  }
+
+  const jsonLdScripts = meta.schemas
+    .map(
+      (s) =>
+        `<script type="application/ld+json">${JSON.stringify(s).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026')}</script>`
+    )
+    .join('\n    ');
+
+  const html = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>${escapeHtmlAttr(meta.title)}</title>
+    <meta name="description" content="${escapeHtmlAttr(meta.description)}" />
+    <meta name="robots" content="${meta.noindex ? 'noindex, nofollow' : 'index, follow, max-image-preview:large'}" />
+    ${!meta.noindex ? `<link rel="canonical" href="${escapeHtmlAttr(meta.canonicalUrl)}" />` : ''}
+    <meta property="og:locale" content="en_KE" />
+    <meta property="og:type" content="${meta.ogType}" />
+    <meta property="og:site_name" content="Solemate Kenya" />
+    <meta property="og:title" content="${escapeHtmlAttr(meta.title)}" />
+    <meta property="og:description" content="${escapeHtmlAttr(meta.description)}" />
+    <meta property="og:url" content="${escapeHtmlAttr(meta.canonicalUrl)}" />
+    <meta property="og:image" content="${escapeHtmlAttr(meta.ogImage)}" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="${escapeHtmlAttr(meta.title)}" />
+    <meta name="twitter:description" content="${escapeHtmlAttr(meta.description)}" />
+    <meta name="twitter:image" content="${escapeHtmlAttr(meta.ogImage)}" />
+    ${jsonLdScripts}
+  </head>
+  <body>
+    ${meta.bodyHtml}
+  </body>
+</html>`;
+
+  res.status(meta.statusCode).type('html');
+  res.setHeader('Cache-Control', 'public, s-maxage=120, stale-while-revalidate=300');
+  res.send(html);
+});
+
 app.get("/api/health", async (req, res) => {
   let firestoreStatus = "not initialized";
   let firestoreTest = "not attempted";

@@ -25,6 +25,33 @@ const Profile = lazy(() => import('./pages/Profile').then(m => ({ default: m.Pro
 const StressTest = lazy(() => import('./pages/StressTest').then(m => ({ default: m.StressTest })));
 const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy').then(m => ({ default: m.PrivacyPolicy })));
 const TermsOfService = lazy(() => import('./pages/TermsOfService').then(m => ({ default: m.TermsOfService })));
+const DeliveryReturns = lazy(() => import('./pages/DeliveryReturns').then(m => ({ default: m.DeliveryReturns })));
+const SizeGuide = lazy(() => import('./pages/SizeGuide').then(m => ({ default: m.SizeGuide })));
+const Faq = lazy(() => import('./pages/Faq').then(m => ({ default: m.Faq })));
+
+import { SEO } from './components/SEO';
+import { Link } from 'react-router-dom';
+
+function NotFoundPage() {
+  return (
+    <div className="min-h-[65vh] flex flex-col items-center justify-center bg-zinc-50 px-4 text-center py-20">
+      <SEO title="Page Not Found" noindex />
+      <p className="text-xs font-bold uppercase tracking-widest text-orange-500 mb-3">404</p>
+      <h1 className="text-3xl sm:text-4xl font-black text-zinc-900 mb-3">Page Not Found</h1>
+      <p className="text-zinc-600 max-w-md mb-8">
+        The page you requested could not be found. Browse our latest footwear drops or return to the homepage.
+      </p>
+      <div className="flex flex-wrap justify-center gap-3">
+        <Link to="/shop" className="px-6 py-3 bg-zinc-900 text-white rounded-xl font-bold text-sm hover:bg-orange-500 transition-colors">
+          Shop Footwear
+        </Link>
+        <Link to="/" className="px-6 py-3 bg-white border border-zinc-200 text-zinc-800 rounded-xl font-bold text-sm hover:bg-zinc-100 transition-colors">
+          Go Home
+        </Link>
+      </div>
+    </div>
+  );
+}
 
 // Loading component
 const PageLoader = () => (
@@ -56,6 +83,7 @@ function AppLayout() {
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/shop" element={<Shop />} />
+            <Route path="/shop/:collectionSlug" element={<Shop />} />
             <Route path="/product/:id" element={<ProductDetail />} />
             <Route path="/checkout" element={<Checkout />} />
             <Route path="/admin" element={<Dashboard role="admin" />} />
@@ -63,11 +91,14 @@ function AppLayout() {
             <Route path="/my-orders" element={<MyOrders />} />
             <Route path="/profile" element={<Profile />} />
             <Route path="/stress-test" element={<StressTest />} />
+            <Route path="/delivery-returns" element={<DeliveryReturns />} />
+            <Route path="/size-guide" element={<SizeGuide />} />
+            <Route path="/faq" element={<Faq />} />
             <Route path="/privacy-policy" element={<PrivacyPolicy />} />
             <Route path="/privacy" element={<PrivacyPolicy />} />
             <Route path="/terms-of-service" element={<TermsOfService />} />
             <Route path="/terms" element={<TermsOfService />} />
-            <Route path="*" element={<Home />} />
+            <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </Suspense>
       </main>

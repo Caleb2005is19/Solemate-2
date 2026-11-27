@@ -20,8 +20,9 @@ export function Navbar() {
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
 
-  const contactPhone = siteSettings?.phoneNumbers?.[0] || siteSettings?.whatsappNumber || '+254 700 000 000';
-  const cleanTel = contactPhone.replace(/[^\d+]/g, '');
+  const rawContactPhone = siteSettings?.phoneNumbers?.[0] || siteSettings?.whatsappNumber;
+  const hasRealPhone = Boolean(rawContactPhone && !rawContactPhone.includes('700 000') && !rawContactPhone.includes('700000000'));
+  const cleanTel = rawContactPhone ? rawContactPhone.replace(/[^\d+]/g, '') : '';
 
   const handleLogin = () => {
     setIsAuthModalOpen(true);
@@ -40,18 +41,22 @@ export function Navbar() {
       <StickyPromoBanner />
       {/* Top Bar */}
       <div className="bg-zinc-900 text-white text-xs sm:text-sm py-2 px-4 text-center flex justify-center items-center gap-4">
-        <span>🚚 Free Delivery in Nairobi CBD</span>
+        <span>Free Delivery in Nairobi CBD</span>
         <span className="hidden sm:inline text-zinc-600">|</span>
-        <span className="hidden sm:inline">📦 Countrywide Delivery via Fargo Courier</span>
-        <span className="hidden sm:inline text-zinc-600">|</span>
-        <a 
-          href={`tel:${cleanTel}`}
-          className="flex items-center gap-1.5 hover:text-orange-400 transition-colors font-medium text-white"
-          title="Call store support directly"
-        >
-          <Phone className="w-3 h-3 text-orange-500" />
-          <span>{contactPhone}</span>
-        </a>
+        <span className="hidden sm:inline">Countrywide Delivery via Fargo Courier</span>
+        {hasRealPhone && rawContactPhone && (
+          <>
+            <span className="hidden sm:inline text-zinc-600">|</span>
+            <a 
+              href={`tel:${cleanTel}`}
+              className="flex items-center gap-1.5 hover:text-orange-400 transition-colors font-medium text-white"
+              title="Call store support directly"
+            >
+              <Phone className="w-3 h-3 text-orange-500" />
+              <span>{rawContactPhone}</span>
+            </a>
+          </>
+        )}
       </div>
       
       <nav className="w-full bg-white/90 backdrop-blur-md border-b border-zinc-200 shadow-sm">
@@ -100,8 +105,8 @@ export function Navbar() {
             <div className="hidden sm:flex sm:items-center sm:space-x-8">
               <Link to="/" className="text-zinc-600 hover:text-orange-500 px-3 py-2 text-sm font-medium transition-colors">Home</Link>
               <Link to="/shop" className="text-zinc-600 hover:text-orange-500 px-3 py-2 text-sm font-medium transition-colors">Shop All</Link>
-              <Link to="/shop?gender=Men" className="text-zinc-600 hover:text-orange-500 px-3 py-2 text-sm font-medium transition-colors">Men</Link>
-              <Link to="/shop?gender=Women" className="text-zinc-600 hover:text-orange-500 px-3 py-2 text-sm font-medium transition-colors">Women</Link>
+              <Link to="/shop/men" className="text-zinc-600 hover:text-orange-500 px-3 py-2 text-sm font-medium transition-colors">Men</Link>
+              <Link to="/shop/women" className="text-zinc-600 hover:text-orange-500 px-3 py-2 text-sm font-medium transition-colors">Women</Link>
             </div>
 
             {/* Right side icons */}
@@ -309,8 +314,10 @@ export function Navbar() {
                     <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider px-3 py-1">Shop Collections</p>
                     <Link to="/" onClick={() => setIsMobileMenuOpen(false)} className="block px-3 py-2 rounded-lg text-zinc-800 hover:bg-zinc-50 hover:text-orange-600 transition-colors">Home</Link>
                     <Link to="/shop" onClick={() => setIsMobileMenuOpen(false)} className="block px-3 py-2 rounded-lg text-zinc-800 hover:bg-zinc-50 hover:text-orange-600 transition-colors">Shop All Sneakers</Link>
-                    <Link to="/shop?gender=Men" onClick={() => setIsMobileMenuOpen(false)} className="block px-3 py-2 rounded-lg text-zinc-800 hover:bg-zinc-50 hover:text-orange-600 transition-colors">Men's Sneakers</Link>
-                    <Link to="/shop?gender=Women" onClick={() => setIsMobileMenuOpen(false)} className="block px-3 py-2 rounded-lg text-zinc-800 hover:bg-zinc-50 hover:text-orange-600 transition-colors">Women's Sneakers</Link>
+                    <Link to="/shop/men" onClick={() => setIsMobileMenuOpen(false)} className="block px-3 py-2 rounded-lg text-zinc-800 hover:bg-zinc-50 hover:text-orange-600 transition-colors">Men&apos;s Sneakers</Link>
+                    <Link to="/shop/women" onClick={() => setIsMobileMenuOpen(false)} className="block px-3 py-2 rounded-lg text-zinc-800 hover:bg-zinc-50 hover:text-orange-600 transition-colors">Women&apos;s Sneakers</Link>
+                    <Link to="/shop/running" onClick={() => setIsMobileMenuOpen(false)} className="block px-3 py-2 rounded-lg text-zinc-800 hover:bg-zinc-50 hover:text-orange-600 transition-colors">Running Shoes</Link>
+                    <Link to="/size-guide" onClick={() => setIsMobileMenuOpen(false)} className="block px-3 py-2 rounded-lg text-zinc-800 hover:bg-zinc-50 hover:text-orange-600 transition-colors">Size Guide</Link>
                   </div>
 
                   <div className="space-y-1">

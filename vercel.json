@@ -6,6 +6,41 @@
     }
   },
   "rewrites": [
+    { "source": "/sitemap.xml", "destination": "/api/sitemap.xml" },
+    { "source": "/merchant-feed.xml", "destination": "/api/merchant-feed.xml" },
+    {
+      "source": "/product/(.*)",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(Googlebot|Bingbot|bingbot|Slurp|DuckDuckBot|Baiduspider|YandexBot|facebot|facebookexternalhit|Twitterbot|WhatsApp|LinkedInBot|Slackbot|TelegramBot|Applebot|Pinterest|Discordbot|Screaming Frog|AhrefsBot|SemrushBot|Rogerbot).*"
+        }
+      ],
+      "destination": "/api/seo-page?path=/product/$1"
+    },
+    {
+      "source": "/shop",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(Googlebot|Bingbot|bingbot|Slurp|DuckDuckBot|Baiduspider|YandexBot|facebot|facebookexternalhit|Twitterbot|WhatsApp|LinkedInBot|Slackbot|TelegramBot|Applebot|Pinterest|Discordbot|Screaming Frog|AhrefsBot|SemrushBot|Rogerbot).*"
+        }
+      ],
+      "destination": "/api/seo-page?path=/shop"
+    },
+    {
+      "source": "/shop/(.*)",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(Googlebot|Bingbot|bingbot|Slurp|DuckDuckBot|Baiduspider|YandexBot|facebot|facebookexternalhit|Twitterbot|WhatsApp|LinkedInBot|Slackbot|TelegramBot|Applebot|Pinterest|Discordbot|Screaming Frog|AhrefsBot|SemrushBot|Rogerbot).*"
+        }
+      ],
+      "destination": "/api/seo-page?path=/shop/$1"
+    },
     { "source": "/api/(.*)", "destination": "/api/[...path]" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]

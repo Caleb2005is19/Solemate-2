@@ -1,3 +1,13 @@
 User-agent: *
 Allow: /
+Disallow: /admin
+Disallow: /admin/
+Disallow: /seller
+Disallow: /seller/
+Disallow: /checkout
+Disallow: /my-orders
+Disallow: /profile
+Disallow: /stress-test
+Disallow: /api/
+
 Sitemap: https://solemate.co.ke/sitemap.xml

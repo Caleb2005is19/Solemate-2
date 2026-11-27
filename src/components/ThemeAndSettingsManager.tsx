@@ -37,31 +37,16 @@ function hexToRgb(hex: string): string {
 export function ThemeAndSettingsManager({ children }: { children: React.ReactNode }) {
   const { themeSettings, siteSettings } = useStore();
 
-  // 1. Dynamic Meta Title, SEO, Favicon updating
+  // 1. Dynamic Favicon updating (route titles & meta descriptions are managed by SEO component)
   useEffect(() => {
-    if (siteSettings) {
-      if (siteSettings.seo?.title) {
-        document.title = siteSettings.seo.title;
-      } else if (siteSettings.businessName) {
-        document.title = `${siteSettings.businessName} | Premium Sneakers & Footwear`;
+    if (siteSettings?.favicon) {
+      const link: HTMLLinkElement | null = document.querySelector("link[rel*='icon']");
+      if (link) {
+        link.href = siteSettings.favicon;
       }
-
-      // Update meta description
-      const metaDesc = document.querySelector('meta[name="description"]');
-      if (metaDesc && siteSettings.seo?.description) {
-        metaDesc.setAttribute('content', siteSettings.seo.description);
-      }
-
-      // Update favicon
-      if (siteSettings.favicon) {
-        const link: HTMLLinkElement | null = document.querySelector("link[rel*='icon']");
-        if (link) {
-          link.href = siteSettings.favicon;
-        }
-        const appleLink: HTMLLinkElement | null = document.querySelector("link[rel='apple-touch-icon']");
-        if (appleLink) {
-          appleLink.href = siteSettings.favicon;
-        }
+      const appleLink: HTMLLinkElement | null = document.querySelector("link[rel='apple-touch-icon']");
+      if (appleLink) {
+        appleLink.href = siteSettings.favicon;
       }
     }
   }, [siteSettings]);

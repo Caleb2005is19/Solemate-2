@@ -8,23 +8,28 @@ import { formatDisplayPhone } from '../utils/contactHelpers';
 export function Footer() {
   const { siteSettings } = useStore();
 
-  const businessName = siteSettings?.businessName || 'Solemate.co.ke';
-  const location = siteSettings?.location || 'Nairobi CBD, Kenya';
-  const phone = siteSettings?.phoneNumbers?.[0] || siteSettings?.whatsappNumber || '+254 700 000 000';
-  const cleanPhone = phone.replace(/[^\d+]/g, '');
+  const businessName = siteSettings?.businessName || 'Solemate Kenya';
+  const location = siteSettings?.location || 'Nairobi, Kenya';
+  const rawPhone = siteSettings?.phoneNumbers?.[0] || siteSettings?.whatsappNumber;
+  const hasRealPhone = Boolean(rawPhone && !rawPhone.includes('700 000') && !rawPhone.includes('700000000'));
+  const cleanPhone = rawPhone ? rawPhone.replace(/[^\d+]/g, '') : '';
   const email = siteSettings?.contactEmail || 'hello@solemate.co.ke';
-  const openingHours = siteSettings?.openingHours || 'Mon - Sat: 8:00 AM - 8:00 PM';
+  const openingHours = siteSettings?.openingHours;
 
   const instagram = siteSettings?.socialMedia?.instagram;
   const facebook = siteSettings?.socialMedia?.facebook;
   const twitter = siteSettings?.socialMedia?.twitter;
 
   const getSocialUrl = (input?: string, base?: string) => {
-    if (!input) return '#';
+    if (!input || !input.trim()) return null;
     if (input.startsWith('http')) return input;
     const clean = input.replace(/^@/, '');
     return `${base}${clean}`;
   };
+
+  const instagramUrl = getSocialUrl(instagram, 'https://instagram.com/');
+  const facebookUrl = getSocialUrl(facebook, 'https://facebook.com/');
+  const twitterUrl = getSocialUrl(twitter, 'https://twitter.com/');
 
   return (
     <footer className="bg-zinc-900 text-white pt-16 pb-8">
@@ -39,52 +44,62 @@ export function Footer() {
                   Solemate<span className="text-orange-500">.co.ke</span>
                 </span>
                 <span className="text-[9px] font-bold tracking-[0.25em] text-zinc-400 uppercase -mt-0.5">
-                  SOLE MATE KE
+                  SOLEMATE KENYA
                 </span>
               </div>
             </Link>
             <p className="text-zinc-400 text-sm leading-relaxed">
-              Nairobi's premium destination for authentic sneakers and footwear. We bring you the latest drops and timeless classics.
+              Online sneaker and footwear store serving shoppers across Nairobi and Kenya with M-Pesa checkout and courier delivery.
             </p>
-            <div className="flex gap-4">
-              <a
-                href={getSocialUrl(instagram, 'https://instagram.com/')}
-                target={instagram ? '_blank' : undefined}
-                rel="noopener noreferrer"
-                aria-label="Solemate Instagram page"
-                className="p-2 bg-white/5 rounded-full hover:bg-orange-500 transition-colors"
-              >
-                <Instagram className="w-5 h-5" />
-              </a>
-              <a
-                href={getSocialUrl(facebook, 'https://facebook.com/')}
-                target={facebook ? '_blank' : undefined}
-                rel="noopener noreferrer"
-                aria-label="Solemate Facebook page"
-                className="p-2 bg-white/5 rounded-full hover:bg-orange-500 transition-colors"
-              >
-                <Facebook className="w-5 h-5" />
-              </a>
-              <a
-                href={getSocialUrl(twitter, 'https://twitter.com/')}
-                target={twitter ? '_blank' : undefined}
-                rel="noopener noreferrer"
-                aria-label="Solemate Twitter page"
-                className="p-2 bg-white/5 rounded-full hover:bg-orange-500 transition-colors"
-              >
-                <Twitter className="w-5 h-5" />
-              </a>
-            </div>
+            {(instagramUrl || facebookUrl || twitterUrl) && (
+              <div className="flex gap-4">
+                {instagramUrl && (
+                  <a
+                    href={instagramUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Solemate Instagram page"
+                    className="p-2 bg-white/5 rounded-full hover:bg-orange-500 transition-colors"
+                  >
+                    <Instagram className="w-5 h-5" />
+                  </a>
+                )}
+                {facebookUrl && (
+                  <a
+                    href={facebookUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Solemate Facebook page"
+                    className="p-2 bg-white/5 rounded-full hover:bg-orange-500 transition-colors"
+                  >
+                    <Facebook className="w-5 h-5" />
+                  </a>
+                )}
+                {twitterUrl && (
+                  <a
+                    href={twitterUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Solemate Twitter page"
+                    className="p-2 bg-white/5 rounded-full hover:bg-orange-500 transition-colors"
+                  >
+                    <Twitter className="w-5 h-5" />
+                  </a>
+                )}
+              </div>
+            )}
           </div>
 
-          {/* Quick Links */}
+          {/* Shop Collections */}
           <div>
-            <p className="font-bold text-lg mb-6 text-white">Quick Links</p>
+            <p className="font-bold text-lg mb-6 text-white">Shop Collections</p>
             <ul className="space-y-4 text-zinc-400 text-sm">
-              <li><Link to="/shop" className="hover:text-orange-500 transition-colors">Shop All</Link></li>
-              <li><Link to="/shop?gender=Men" className="hover:text-orange-500 transition-colors">Men's Collection</Link></li>
-              <li><Link to="/shop?gender=Women" className="hover:text-orange-500 transition-colors">Women's Collection</Link></li>
-              <li><Link to="/shop?wishlist=true" className="hover:text-orange-500 transition-colors">My Wishlist</Link></li>
+              <li><Link to="/shop" className="hover:text-orange-500 transition-colors">Shop All Footwear</Link></li>
+              <li><Link to="/shop/men" className="hover:text-orange-500 transition-colors">Men&apos;s Sneakers &amp; Shoes</Link></li>
+              <li><Link to="/shop/women" className="hover:text-orange-500 transition-colors">Women&apos;s Sneakers &amp; Shoes</Link></li>
+              <li><Link to="/shop/sneakers" className="hover:text-orange-500 transition-colors">Sneakers</Link></li>
+              <li><Link to="/shop/running" className="hover:text-orange-500 transition-colors">Running &amp; Sports Shoes</Link></li>
+              <li><Link to="/shop/boots" className="hover:text-orange-500 transition-colors">Boots</Link></li>
             </ul>
           </div>
 
@@ -92,12 +107,12 @@ export function Footer() {
           <div>
             <p className="font-bold text-lg mb-6 text-white">Customer Service</p>
             <ul className="space-y-4 text-zinc-400 text-sm">
-              <li><Link to="/profile" className="hover:text-orange-500 transition-colors">My Account</Link></li>
+              <li><Link to="/delivery-returns" className="hover:text-orange-500 transition-colors">Delivery &amp; Returns</Link></li>
+              <li><Link to="/size-guide" className="hover:text-orange-500 transition-colors">Shoe Size Guide</Link></li>
+              <li><Link to="/faq" className="hover:text-orange-500 transition-colors">FAQs</Link></li>
               <li><Link to="/my-orders" className="hover:text-orange-500 transition-colors">Track Order</Link></li>
               <li><Link to="/privacy-policy" className="hover:text-orange-500 transition-colors">Privacy Policy</Link></li>
               <li><Link to="/terms-of-service" className="hover:text-orange-500 transition-colors">Terms of Service</Link></li>
-              <li><a href="#" className="hover:text-orange-500 transition-colors">Shipping Policy</a></li>
-              <li><a href="#" className="hover:text-orange-500 transition-colors">Returns & Exchanges</a></li>
             </ul>
           </div>
 
@@ -109,12 +124,14 @@ export function Footer() {
                 <MapPin className="w-5 h-5 text-orange-500 shrink-0 mt-0.5" />
                 <span>{location}</span>
               </li>
-              <li className="flex items-center gap-3">
-                <Phone className="w-5 h-5 text-orange-500 shrink-0" />
-                <a href={`tel:${cleanPhone}`} className="hover:text-orange-400 transition-colors">
-                  {formatDisplayPhone(phone)}
-                </a>
-              </li>
+              {hasRealPhone && rawPhone && (
+                <li className="flex items-center gap-3">
+                  <Phone className="w-5 h-5 text-orange-500 shrink-0" />
+                  <a href={`tel:${cleanPhone}`} className="hover:text-orange-400 transition-colors">
+                    {formatDisplayPhone(rawPhone)}
+                  </a>
+                </li>
+              )}
               <li className="flex items-center gap-3">
                 <Mail className="w-5 h-5 text-orange-500 shrink-0" />
                 <a href={`mailto:${email}`} className="hover:text-orange-400 transition-colors">
@@ -132,10 +149,14 @@ export function Footer() {
         </div>
 
         <div className="pt-8 border-t border-white/10 flex flex-col md:flex-row justify-between items-center gap-4 text-center text-zinc-500 text-xs">
-          <p>© {new Date().getFullYear()} {businessName}. All rights reserved. Authentic Sneakers Kenya.</p>
-          <div className="flex gap-4">
+          <p>&copy; {new Date().getFullYear()} {businessName}. All rights reserved.</p>
+          <div className="flex flex-wrap justify-center gap-4">
+            <Link to="/delivery-returns" className="hover:text-zinc-300 transition-colors">Delivery &amp; Returns</Link>
+            <span>&bull;</span>
+            <Link to="/size-guide" className="hover:text-zinc-300 transition-colors">Size Guide</Link>
+            <span>&bull;</span>
             <Link to="/privacy-policy" className="hover:text-zinc-300 transition-colors">Privacy Policy</Link>
-            <span>•</span>
+            <span>&bull;</span>
             <Link to="/terms-of-service" className="hover:text-zinc-300 transition-colors">Terms of Service</Link>
           </div>
         </div>

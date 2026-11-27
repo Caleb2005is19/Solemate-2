@@ -37,6 +37,7 @@ import { initiateStkPush, checkPaymentStatus, verifyMpesaReceipt } from '../serv
 import { DELIVERY_AREAS } from '../constants';
 import { useSearchParams } from 'react-router-dom';
 import { useNotifications } from '../context/NotificationContext';
+import { SEO } from '../components/SEO';
 import type { CartItem, Product, Order, OrderStatus } from '../types';
 
 interface ProfileProps {
@@ -333,6 +334,7 @@ export function Profile({ initialTab }: ProfileProps) {
   if (!currentUser) {
     return (
       <div className="min-h-[80vh] flex flex-col items-center justify-center px-4 text-center bg-zinc-50">
+        <SEO title={initialTab === 'orders' ? 'My Orders' : 'My Profile'} noindex />
         <motion.div
           initial={{ scale: 0.8, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
@@ -394,6 +396,7 @@ export function Profile({ initialTab }: ProfileProps) {
 
   return (
     <div className="min-h-screen bg-zinc-50/60 py-8 sm:py-12">
+      <SEO title={activeTab === 'orders' ? 'My Orders' : 'My Profile'} noindex />
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
         
         {/* Customer Profile Banner Card */}

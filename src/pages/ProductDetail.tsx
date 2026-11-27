@@ -13,6 +13,8 @@ import { Product, Review } from '../types';
 import { ShoppingCart, X, Info, Send, User } from 'lucide-react';
 import { reviewService } from '../services/reviewService';
 import { getWhatsAppChatUrl } from '../utils/contactHelpers';
+import { buildCanonicalUrl, slugifyCategory } from '../utils/seoConfig';
+import { SHOE_SIZE_CHART } from './SizeGuide';
 
 const SIZES = [7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5, 11, 11.5, 12, 13];
 
@@ -154,6 +156,7 @@ export function ProductDetail() {
   const [qvColor, setQvColor] = useState<string | null>(null);
   const [qvImageIndex, setQvImageIndex] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [showSizeGuide, setShowSizeGuide] = useState(false);
 
   // Review states
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -225,49 +228,86 @@ export function ProductDetail() {
 
   if (!product) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-zinc-50 px-4">
-        <h2 className="text-2xl font-bold text-zinc-900 mb-4">Product not found</h2>
-        <button
-          onClick={() => navigate('/shop')}
-          className="flex items-center gap-2 text-orange-500 font-medium hover:text-orange-600"
+      <div className="min-h-screen flex flex-col items-center justify-center bg-zinc-50 px-4 text-center">
+        <SEO title="Product Not Found" noindex />
+        <h1 className="text-2xl font-bold text-zinc-900 mb-3">Product not found</h1>
+        <p className="text-sm text-zinc-500 mb-6">This item may have been removed or is no longer listed.</p>
+        <Link
+          to="/shop"
+          className="inline-flex items-center gap-2 text-orange-500 font-medium hover:text-orange-600"
         >
           <ArrowLeft className="w-4 h-4" /> Back to Shop
-        </button>
+        </Link>
       </div>
     );
   }
 
-  const productSchema = {
-    "@context": "https://schema.org/",
-    "@type": "Product",
-    "name": product.name,
-    "image": [product.image, ...(product.images || [])],
-    "description": product.description,
-    "sku": product.id,
-    "brand": {
-      "@type": "Brand",
-      "name": product.brand
-    },
-    "offers": {
-      "@type": "Offer",
-      "url": window.location.href,
-      "priceCurrency": "KES",
-      "price": product.price,
-      "itemCondition": "https://schema.org/NewCondition",
-      "availability": product.inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
-      "shippingDetails": {
-        "@type": "OfferShippingDetails",
-        "shippingRate": {
-          "@type": "MonetaryAmount",
-          "value": 0,
-          "currency": "KES"
-        },
-        "shippingDestination": {
-          "@type": "DefinedRegion",
-          "addressCountry": "KE"
+  const canonicalProductUrl = buildCanonicalUrl(`/product/${product.id}`);
+  const categorySlug = slugifyCategory(product.category || 'sneakers');
+  const categoryUrl = buildCanonicalUrl(`/shop/${categorySlug}`);
+
+  const reviewsEnabled = featureToggles?.enableReviews !== false && reviews.length > 0;
+  const averageRating = reviewsEnabled
+    ? Number((reviews.reduce((acc, r) => acc + r.rating, 0) / reviews.length).toFixed(1))
+    : null;
+
+  const productSchema: Record<string, unknown> = {
+    '@context': 'https://schema.org/',
+    '@type': 'Product',
+    name: product.name,
+    image: [product.image, ...(product.images || [])].filter(Boolean),
+    description: product.description,
+    sku: product.id,
+    category: product.category,
+    ...(product.color ? { color: product.color } : {}),
+    ...(product.brand
+      ? {
+          brand: {
+            '@type': 'Brand',
+            name: product.brand,
+          },
         }
-      }
-    }
+      : {}),
+    offers: {
+      '@type': 'Offer',
+      url: canonicalProductUrl,
+      priceCurrency: 'KES',
+      price: product.price,
+      itemCondition: 'https://schema.org/NewCondition',
+      availability: product.inStock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+    },
+    ...(reviewsEnabled && averageRating !== null
+      ? {
+          aggregateRating: {
+            '@type': 'AggregateRating',
+            ratingValue: averageRating,
+            reviewCount: reviews.length,
+          },
+          review: reviews.slice(0, 5).map((r) => ({
+            '@type': 'Review',
+            author: { '@type': 'Person', name: r.userName || 'Verified Customer' },
+            datePublished: r.createdAt,
+            reviewBody: r.comment,
+            reviewRating: {
+              '@type': 'Rating',
+              ratingValue: r.rating,
+              bestRating: 5,
+              worstRating: 1,
+            },
+          })),
+        }
+      : {}),
+  };
+
+  const breadcrumbSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: buildCanonicalUrl('/') },
+      { '@type': 'ListItem', position: 2, name: 'Shop', item: buildCanonicalUrl('/shop') },
+      { '@type': 'ListItem', position: 3, name: product.category || 'Footwear', item: categoryUrl },
+      { '@type': 'ListItem', position: 4, name: product.name, item: canonicalProductUrl },
+    ],
   };
 
   const isWishlisted = isInWishlist(product.id);
@@ -290,29 +330,33 @@ export function ProductDetail() {
     addToCart(product, selectedSize, selectedColor || undefined);
   };
 
-  const businessName = siteSettings?.businessName || 'Solemate';
+  const businessName = siteSettings?.businessName || 'Solemate Kenya';
   const targetPhone = siteSettings?.whatsappNumber || siteSettings?.phoneNumbers?.[0] || '254700000000';
   const whatsAppMessage = `Hello ${businessName}, I would like to order:\n\n*${product?.name}*\nColor: ${selectedColor || 'Default'}\nSize: US ${selectedSize || 'Not selected'}\nPrice: ${formatPrice(product?.price || 0)}\n\nPlease confirm availability.`;
   const whatsAppUrl = getWhatsAppChatUrl(targetPhone, whatsAppMessage);
 
   // Get current images based on selected color or general images
   const currentImages = product.colors?.find(c => c.name === selectedColor)?.images || product.images || [product.image];
+  const metaDescription = `${product.brand ? `${product.brand} ` : ''}${product.name}${product.color ? ` (${product.color})` : ''} — ${formatPrice(product.price)}. ${product.description.slice(0, 130)}`.trim();
 
   return (
     <div className="min-h-screen bg-white pt-8 pb-24">
-      <SEO 
-        title={product.name} 
-        description={`${product.brand} ${product.name} - ${product.description.slice(0, 150)}...`}
+      <SEO
+        rawTitle={`${product.brand ? `${product.brand} ` : ''}${product.name} | Solemate Kenya`}
+        description={metaDescription}
+        canonicalPath={`/product/${product.id}`}
         ogImage={product.image}
         ogType="product"
-        schemaData={productSchema}
+        schemaData={[productSchema, breadcrumbSchema]}
       />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Breadcrumbs */}
-        <nav className="flex items-center gap-2 text-sm font-medium text-zinc-500 mb-8 overflow-x-auto whitespace-nowrap scrollbar-hide py-1">
+        <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-sm font-medium text-zinc-500 mb-8 overflow-x-auto whitespace-nowrap scrollbar-hide py-1">
           <Link to="/" className="hover:text-orange-500 transition-colors">Home</Link>
           <ChevronRight className="w-4 h-4 text-zinc-300 flex-shrink-0" />
           <Link to="/shop" className="hover:text-orange-500 transition-colors">Shop</Link>
+          <ChevronRight className="w-4 h-4 text-zinc-300 flex-shrink-0" />
+          <Link to={`/shop/${categorySlug}`} className="hover:text-orange-500 transition-colors">{product.category || 'Footwear'}</Link>
           <ChevronRight className="w-4 h-4 text-zinc-300 flex-shrink-0" />
           <span className="text-zinc-900 truncate max-w-[200px] sm:max-w-none">{product.name}</span>
         </nav>
@@ -328,13 +372,14 @@ export function ProductDetail() {
             <div className="aspect-square rounded-3xl overflow-hidden bg-zinc-100 relative shadow-inner">
               <ImageZoom
                 src={activeImage || product.image}
-                alt={product.name}
+                alt={`${product.brand} ${product.name}${selectedColor ? ` in ${selectedColor}` : ''}`}
                 className="w-full h-full"
                 loading="eager"
                 fetchPriority="high"
               />
-              <button 
+              <button
                 onClick={() => toggleWishlist(product)}
+                aria-label={isWishlisted ? `Remove ${product.name} from wishlist` : `Add ${product.name} to wishlist`}
                 className="absolute top-4 right-4 p-3 bg-white/90 backdrop-blur-sm rounded-full text-zinc-400 hover:text-red-500 transition-colors shadow-sm z-10"
               >
                 <Heart className={`w-5 h-5 ${isWishlisted ? 'fill-red-500 text-red-500' : ''}`} />
@@ -347,19 +392,20 @@ export function ProductDetail() {
                 <button
                   key={idx}
                   onClick={() => setActiveImage(img)}
+                  aria-label={`View image ${idx + 1} for ${product.name}`}
                   className={`flex-shrink-0 w-20 h-20 rounded-xl overflow-hidden border-2 transition-all ${
                     activeImage === img ? 'border-zinc-900 scale-105' : 'border-transparent opacity-60 hover:opacity-100'
-                   }`}
-                 >
-                   <img 
-                    src={img} 
-                    alt={`${product.name} ${idx}`} 
-                    className="w-full h-full object-cover" 
-                    referrerPolicy="no-referrer" 
+                  }`}
+                >
+                  <img
+                    src={img}
+                    alt={`${product.brand} ${product.name} angle ${idx + 1}`}
+                    className="w-full h-full object-cover"
+                    referrerPolicy="no-referrer"
                     loading="lazy"
                     decoding="async"
                   />
-                 </button>
+                </button>
               ))}
             </div>
           </motion.div>
@@ -467,7 +513,13 @@ export function ProductDetail() {
                 <h3 className="text-sm font-bold text-zinc-900 uppercase tracking-wider">
                   Select Size (US)
                 </h3>
-                <button className="text-sm text-zinc-500 underline hover:text-zinc-900">Size Guide</button>
+                <button
+                  type="button"
+                  onClick={() => setShowSizeGuide(true)}
+                  className="text-sm text-zinc-500 underline hover:text-zinc-900 cursor-pointer"
+                >
+                  Size Guide
+                </button>
               </div>
               <div className="grid grid-cols-4 sm:grid-cols-6 gap-3">
                 {SIZES.map(size => (
@@ -522,8 +574,11 @@ export function ProductDetail() {
                   <Truck className="w-5 h-5" />
                 </div>
                 <div>
-                  <h4 className="font-bold text-zinc-900 text-sm">Delivery</h4>
-                  <p className="text-xs text-zinc-500 mt-1">Same day within Nairobi.<br/>24-48hrs countrywide.</p>
+                  <h4 className="font-bold text-zinc-900 text-sm">Kenya Delivery</h4>
+                  <p className="text-xs text-zinc-500 mt-1">
+                    Nairobi CBD KES 0 · Nationwide courier KES 200–600.{' '}
+                    <Link to="/delivery-returns" className="text-orange-600 underline">View rates</Link>
+                  </p>
                 </div>
               </div>
               <div className="flex items-start gap-3">
@@ -531,8 +586,11 @@ export function ProductDetail() {
                   <ShieldCheck className="w-5 h-5" />
                 </div>
                 <div>
-                  <h4 className="font-bold text-zinc-900 text-sm">Authentic</h4>
-                  <p className="text-xs text-zinc-500 mt-1">100% guaranteed authentic products.</p>
+                  <h4 className="font-bold text-zinc-900 text-sm">Returns &amp; Checkout</h4>
+                  <p className="text-xs text-zinc-500 mt-1">
+                    M-Pesa STK Push &amp; card checkout.{' '}
+                    <Link to="/delivery-returns" className="text-orange-600 underline">Return terms</Link>
+                  </p>
                 </div>
               </div>
             </div>
@@ -989,16 +1047,75 @@ export function ProductDetail() {
                     </button>
                   </div>
 
-                  <button 
-                    onClick={() => {
-                      setQuickViewProduct(null);
-                      navigate(`/product/${quickViewProduct.id}`);
-                    }}
-                    className="w-full mt-4 text-center text-xs font-bold text-zinc-400 hover:text-zinc-900 uppercase tracking-widest transition-colors"
+                  <Link
+                    to={`/product/${quickViewProduct.id}`}
+                    onClick={() => setQuickViewProduct(null)}
+                    className="block w-full mt-4 text-center text-xs font-bold text-zinc-400 hover:text-zinc-900 uppercase tracking-widest transition-colors"
                   >
                     View Full Details
-                  </button>
+                  </Link>
                 </div>
+              </motion.div>
+            </div>
+          )}
+        </AnimatePresence>
+
+        {/* Size Guide Modal */}
+        <AnimatePresence>
+          {showSizeGuide && (
+            <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => setShowSizeGuide(false)}
+                className="absolute inset-0 bg-zinc-900/60 backdrop-blur-sm"
+              />
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95, y: 12 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95, y: 12 }}
+                className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl p-6 sm:p-8 max-h-[85vh] overflow-y-auto"
+              >
+                <button
+                  onClick={() => setShowSizeGuide(false)}
+                  aria-label="Close size guide"
+                  className="absolute top-4 right-4 p-2 rounded-full text-zinc-400 hover:text-zinc-900 hover:bg-zinc-100"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+                <h3 className="text-xl font-black text-zinc-900 mb-1">Shoe Size Conversion</h3>
+                <p className="text-sm text-zinc-500 mb-4">Match your Kenyan EU or UK size to our US size selector.</p>
+                <div className="overflow-hidden rounded-2xl border border-zinc-200 mb-4">
+                  <table className="w-full text-left text-xs sm:text-sm">
+                    <thead className="bg-zinc-900 text-white">
+                      <tr>
+                        <th className="py-2.5 px-3 font-bold">EU</th>
+                        <th className="py-2.5 px-3 font-bold">US</th>
+                        <th className="py-2.5 px-3 font-bold">UK</th>
+                        <th className="py-2.5 px-3 font-bold">CM</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-100 tabular-nums">
+                      {SHOE_SIZE_CHART.map((row) => (
+                        <tr key={row.eu} className="hover:bg-zinc-50">
+                          <td className="py-2 px-3 font-bold text-zinc-900">{row.eu}</td>
+                          <td className="py-2 px-3 font-semibold text-orange-600">{row.us}</td>
+                          <td className="py-2 px-3 text-zinc-700">{row.uk}</td>
+                          <td className="py-2 px-3 text-zinc-600">{row.cm} cm</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <Link
+                  to="/size-guide"
+                  onClick={() => setShowSizeGuide(false)}
+                  className="inline-flex items-center gap-1.5 text-sm font-bold text-orange-600 hover:underline"
+                >
+                  Read measuring tips on full Size Guide
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
               </motion.div>
             </div>
           )}

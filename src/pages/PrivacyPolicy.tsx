@@ -1,8 +1,14 @@
 import React from 'react';
+import { SEO } from '../components/SEO';
 
 export function PrivacyPolicy() {
   return (
     <div className="bg-zinc-50 min-h-screen py-16 px-4 sm:px-6 lg:px-8">
+      <SEO
+        title="Privacy Policy"
+        description="Read how Solemate Kenya collects, uses, and protects your account, shipping, and M-Pesa payment information."
+        canonicalPath="/privacy-policy"
+      />
       <div className="max-w-4xl mx-auto bg-white rounded-2xl shadow-sm border border-zinc-100 p-8 sm:p-12">
         <h1 className="text-3xl sm:text-4xl font-sans font-bold text-zinc-900 tracking-tight mb-2">
           Privacy Policy
