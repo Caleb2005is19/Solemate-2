@@ -883,40 +883,30 @@ app.get('/api/coupons/validate', async (req, res) => {
         const promoSnapshot = await db.collection('promo_campaigns').where('couponCode', '==', code).get();
         if (!promoSnapshot.empty) {
           const promoData = promoSnapshot.docs[0].data();
-          if (promoData.active !== false) {
-            return res.json({
-              success: true,
-              code,
-              discountPercentage: Number(promoData.discountPercentage || 15)
-            });
+          const now = Date.now();
+          const startOk = !promoData.startDate || Number.isNaN(new Date(promoData.startDate).getTime()) || new Date(promoData.startDate).getTime() <= now;
+          const endOk = !promoData.endDate || Number.isNaN(new Date(promoData.endDate).getTime()) || new Date(promoData.endDate).getTime() >= now;
+          if (promoData.active === false) {
+            return res.status(400).json({ error: 'This promotion is currently paused' });
           }
+          if (!startOk || !endOk) {
+            return res.status(400).json({ error: 'This promotion has expired or is not active yet' });
+          }
+          return res.json({
+            success: true,
+            code,
+            discountPercentage: Number(promoData.discountPercentage || 0)
+          });
         }
+
+        return res.status(400).json({ error: 'Invalid or expired promo code' });
       } catch (dbErr: any) {
-        console.error('Backend Admin coupon check failed, continuing with fallback:', dbErr.message);
+        console.error('Backend Admin coupon check failed:', dbErr.message);
+        return res.status(503).json({ error: 'Unable to validate coupon from database right now' });
       }
     }
 
-    // 2. Preseed standardized e-commerce promotion codes fallback catalog
-    const fallbackCoupons: Record<string, number> = {
-      'SOLE20': 20,
-      'WELCOME10': 10,
-      'SNEAKERHEAD': 15,
-      'AIR20': 20,
-      'FLASH24': 25,
-      'CLEAR30': 30,
-      'BUNDLE2': 15,
-      'DELIVERYFREE': 10
-    };
-
-    if (fallbackCoupons[code] !== undefined) {
-      return res.json({ 
-        success: true, 
-        code, 
-        discountPercentage: fallbackCoupons[code] 
-      });
-    }
-
-    res.status(400).json({ error: 'Invalid coupon code. Try SOLE20 or WELCOME10' });
+    res.status(400).json({ error: 'Invalid promo code' });
   } catch (error: any) {
     console.error('Coupon validation error:', error);
     res.status(500).json({ error: 'Failed to validate coupon' });

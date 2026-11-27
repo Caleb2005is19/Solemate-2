@@ -1,44 +1,85 @@
 import React, { useState } from 'react';
 import { useStore } from '../../context/StoreContext';
-import { Bell, Plus, Edit, Trash, CheckCircle2, XCircle, Layout, Smartphone, Monitor, Calendar, Link as LinkIcon, Save, X, Megaphone } from 'lucide-react';
+import { Bell, Plus, Edit, Trash, CheckCircle2, XCircle, Layout, Smartphone, Monitor, Calendar, Link as LinkIcon, Save, X, Megaphone, AlertCircle } from 'lucide-react';
 import { Announcement } from '../../types';
 
 export function MarketingTab() {
   const { announcements, addAnnouncement, updateAnnouncement, deleteAnnouncement } = useStore();
   const [isEditing, setIsEditing] = useState(false);
   const [editingAnn, setEditingAnn] = useState<Announcement | null>(null);
-  
+  const [feedback, setFeedback] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+
   const [formData, setFormData] = useState<Partial<Announcement>>({
     type: 'banner', title: '', message: '', active: true, mobileOnly: false, desktopOnly: false
   });
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.title || !formData.type) return;
+    if (!formData.title?.trim() || !formData.type) return;
 
-    if (editingAnn) {
-      await updateAnnouncement(editingAnn.id, formData);
-    } else {
-      await addAnnouncement({
-        id: `ann-${Math.random().toString(36).substr(2, 9)}`,
-        title: formData.title,
-        message: formData.message || '',
-        type: formData.type as any,
-        active: formData.active || false,
-        link: formData.link,
-        mobileOnly: formData.mobileOnly,
-        desktopOnly: formData.desktopOnly,
-        startDate: formData.startDate,
-        endDate: formData.endDate,
-      } as Announcement);
+    try {
+      if (editingAnn) {
+        await updateAnnouncement(editingAnn.id, {
+          type: formData.type as Announcement['type'],
+          title: formData.title.trim(),
+          message: formData.message?.trim() || '',
+          active: formData.active ?? true,
+          link: formData.link?.trim() || undefined,
+          mobileOnly: Boolean(formData.mobileOnly),
+          desktopOnly: Boolean(formData.desktopOnly),
+          startDate: formData.startDate || undefined,
+          endDate: formData.endDate || undefined,
+        });
+        setFeedback({ message: 'Announcement updated and saved!', type: 'success' });
+      } else {
+        await addAnnouncement({
+          id: `ann-${Date.now()}`,
+          title: formData.title.trim(),
+          message: formData.message?.trim() || '',
+          type: formData.type as Announcement['type'],
+          active: formData.active ?? true,
+          link: formData.link?.trim() || undefined,
+          mobileOnly: Boolean(formData.mobileOnly),
+          desktopOnly: Boolean(formData.desktopOnly),
+          startDate: formData.startDate || undefined,
+          endDate: formData.endDate || undefined,
+        });
+        setFeedback({ message: 'New announcement published!', type: 'success' });
+      }
+      setTimeout(() => setFeedback(null), 3500);
+      setIsEditing(false);
+      setEditingAnn(null);
+      setFormData({ type: 'banner', title: '', message: '', active: true, mobileOnly: false, desktopOnly: false });
+    } catch (err: any) {
+      setFeedback({ message: 'Failed to save announcement: ' + (err.message || String(err)), type: 'error' });
+      setTimeout(() => setFeedback(null), 5000);
     }
-    setIsEditing(false);
-    setEditingAnn(null);
-    setFormData({ type: 'banner', title: '', message: '', active: true, mobileOnly: false, desktopOnly: false });
   };
 
   const toggleStatus = async (ann: Announcement) => {
-    await updateAnnouncement(ann.id, { active: !ann.active });
+    try {
+      const nextActive = !ann.active;
+      await updateAnnouncement(ann.id, { active: nextActive });
+      setFeedback({
+        message: `Announcement "${ann.title}" ${nextActive ? 'activated' : 'paused'}.`,
+        type: 'success'
+      });
+      setTimeout(() => setFeedback(null), 3000);
+    } catch (err: any) {
+      setFeedback({ message: 'Failed to update status: ' + (err.message || String(err)), type: 'error' });
+      setTimeout(() => setFeedback(null), 5000);
+    }
+  };
+
+  const handleDelete = async (ann: Announcement) => {
+    try {
+      await deleteAnnouncement(ann.id);
+      setFeedback({ message: `Announcement "${ann.title}" removed.`, type: 'success' });
+      setTimeout(() => setFeedback(null), 3000);
+    } catch (err: any) {
+      setFeedback({ message: 'Failed to delete announcement: ' + (err.message || String(err)), type: 'error' });
+      setTimeout(() => setFeedback(null), 5000);
+    }
   };
 
   return (
@@ -47,17 +88,42 @@ export function MarketingTab() {
         <div>
           <h1 className="text-3xl font-black text-zinc-900 flex items-center gap-3">
             <Megaphone className="w-8 h-8 text-orange-500" />
-            Marketing & Announcements
+            Marketing &amp; Announcements
           </h1>
           <p className="text-zinc-500 mt-1">Manage top banners, promo popups, and site-wide notices.</p>
         </div>
         <button
-          onClick={() => { setEditingAnn(null); setFormData({ type: 'banner', title: '', message: '', active: true }); setIsEditing(true); }}
-          className="flex items-center gap-2 bg-zinc-900 text-white px-8 py-3 rounded-2xl font-black hover:bg-zinc-800 transition-all shadow-lg active:scale-95"
+          type="button"
+          onClick={() => {
+            setEditingAnn(null);
+            setFormData({ type: 'banner', title: '', message: '', active: true, mobileOnly: false, desktopOnly: false });
+            setIsEditing(true);
+          }}
+          className="flex items-center gap-2 bg-zinc-900 text-white px-8 py-3 rounded-2xl font-black hover:bg-zinc-800 transition-all shadow-lg active:scale-95 cursor-pointer"
         >
           <Plus className="w-5 h-5" /> Create Announcement
         </button>
       </div>
+
+      {feedback && (
+        <div className={`p-4 rounded-xl border flex items-center justify-between gap-3 text-sm font-medium ${
+          feedback.type === 'success'
+            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+            : 'bg-amber-50 border-amber-200 text-amber-800'
+        }`}>
+          <div className="flex items-center gap-2">
+            {feedback.type === 'success' ? (
+              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+            ) : (
+              <AlertCircle className="w-5 h-5 text-amber-600 shrink-0" />
+            )}
+            <span>{feedback.message}</span>
+          </div>
+          <button type="button" onClick={() => setFeedback(null)} className="p-1 opacity-60 hover:opacity-100">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-4">
         {announcements.length === 0 ? (
@@ -84,7 +150,7 @@ export function MarketingTab() {
               <div className="flex items-center gap-4 mt-2 text-[10px] font-black text-zinc-400 uppercase tracking-widest">
                 <span className="flex items-center gap-1">
                   {ann.mobileOnly ? <Smartphone className="w-3 h-3" /> : ann.desktopOnly ? <Monitor className="w-3 h-3" /> : <><Smartphone className="w-3 h-3" /><Monitor className="w-3 h-3" /></>}
-                  Devices
+                  {ann.type}
                 </span>
                 {ann.startDate && (
                   <span className="flex items-center gap-1">
@@ -95,21 +161,24 @@ export function MarketingTab() {
             </div>
             <div className="flex items-center gap-2">
               <button
+                type="button"
                 onClick={() => toggleStatus(ann)}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${ann.active ? 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100' : 'bg-zinc-100 text-zinc-500 hover:bg-zinc-200'}`}
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${ann.active ? 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100' : 'bg-zinc-100 text-zinc-500 hover:bg-zinc-200'}`}
               >
                 {ann.active ? <CheckCircle2 className="w-4 h-4" /> : <XCircle className="w-4 h-4" />}
                 {ann.active ? 'Running' : 'Paused'}
               </button>
               <button
+                type="button"
                 onClick={() => { setEditingAnn(ann); setFormData(ann); setIsEditing(true); }}
-                className="p-3 text-zinc-400 hover:text-orange-500 hover:bg-orange-50 rounded-xl transition-all"
+                className="p-3 text-zinc-400 hover:text-orange-500 hover:bg-orange-50 rounded-xl transition-all cursor-pointer"
               >
                 <Edit className="w-5 h-5" />
               </button>
               <button
-                onClick={() => deleteAnnouncement(ann.id)}
-                className="p-3 text-zinc-400 hover:text-rose-500 hover:bg-rose-50 rounded-xl transition-all"
+                type="button"
+                onClick={() => handleDelete(ann)}
+                className="p-3 text-zinc-400 hover:text-rose-500 hover:bg-rose-50 rounded-xl transition-all cursor-pointer"
               >
                 <Trash className="w-5 h-5" />
               </button>
@@ -120,15 +189,15 @@ export function MarketingTab() {
 
       {isEditing && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-[2rem] w-full max-w-2xl shadow-2xl overflow-hidden animate-in zoom-in duration-200">
+          <div className="bg-white rounded-[2rem] w-full max-w-2xl shadow-2xl overflow-hidden animate-in zoom-in duration-200 max-h-[90vh] flex flex-col">
             <div className="p-8 border-b border-zinc-100 flex justify-between items-center bg-white">
               <div>
                 <h2 className="text-2xl font-black text-zinc-900">{editingAnn ? 'Edit Announcement' : 'New Announcement'}</h2>
                 <p className="text-sm text-zinc-500">Configure how and where your notice appears.</p>
               </div>
-              <button onClick={() => setIsEditing(false)} className="p-2 hover:bg-zinc-100 rounded-full transition-colors"><X className="w-6 h-6" /></button>
+              <button type="button" onClick={() => setIsEditing(false)} className="p-2 hover:bg-zinc-100 rounded-full transition-colors cursor-pointer"><X className="w-6 h-6" /></button>
             </div>
-            <form onSubmit={handleSave} className="p-8 space-y-6">
+            <form onSubmit={handleSave} className="p-8 space-y-6 overflow-y-auto">
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="text-xs font-bold text-zinc-500 uppercase ml-1">Type</label>
@@ -147,7 +216,7 @@ export function MarketingTab() {
                   <input
                     type="text"
                     required
-                    value={formData.title}
+                    value={formData.title || ''}
                     onChange={e => setFormData({ ...formData, title: e.target.value })}
                     className="w-full px-4 py-3 rounded-2xl border border-zinc-200 outline-none focus:ring-2 focus:ring-orange-500 mt-1"
                   />
@@ -159,7 +228,7 @@ export function MarketingTab() {
                 <textarea
                   required
                   rows={3}
-                  value={formData.message}
+                  value={formData.message || ''}
                   onChange={e => setFormData({ ...formData, message: e.target.value })}
                   className="w-full px-4 py-3 rounded-2xl border border-zinc-200 outline-none focus:ring-2 focus:ring-orange-500 mt-1 resize-none"
                   placeholder="e.g. Get 20% off all sneakers this weekend! Use code SHOE20"
@@ -175,7 +244,7 @@ export function MarketingTab() {
                     value={formData.link || ''}
                     onChange={e => setFormData({ ...formData, link: e.target.value })}
                     className="w-full pl-12 pr-4 py-3 rounded-2xl border border-zinc-200 outline-none focus:ring-2 focus:ring-orange-500"
-                    placeholder="https://solemate.co.ke/sale/sneakers"
+                    placeholder="/shop"
                   />
                 </div>
               </div>
@@ -184,36 +253,49 @@ export function MarketingTab() {
                 <button
                   type="button"
                   onClick={() => setFormData({ ...formData, mobileOnly: !formData.mobileOnly, desktopOnly: false })}
-                  className={`flex items-center justify-center gap-2 px-4 py-3 rounded-2xl border font-bold transition-all ${formData.mobileOnly ? 'bg-orange-50 border-orange-200 text-orange-600' : 'bg-white border-zinc-200 text-zinc-500'}`}
+                  className={`flex items-center justify-center gap-2 px-4 py-3 rounded-2xl border font-bold transition-all cursor-pointer ${formData.mobileOnly ? 'bg-orange-50 border-orange-200 text-orange-600' : 'bg-white border-zinc-200 text-zinc-500'}`}
                 >
                   <Smartphone className="w-5 h-5" /> Mobile Only
                 </button>
                 <button
                   type="button"
                   onClick={() => setFormData({ ...formData, desktopOnly: !formData.desktopOnly, mobileOnly: false })}
-                  className={`flex items-center justify-center gap-2 px-4 py-3 rounded-2xl border font-bold transition-all ${formData.desktopOnly ? 'bg-orange-50 border-orange-200 text-orange-600' : 'bg-white border-zinc-200 text-zinc-500'}`}
+                  className={`flex items-center justify-center gap-2 px-4 py-3 rounded-2xl border font-bold transition-all cursor-pointer ${formData.desktopOnly ? 'bg-orange-50 border-orange-200 text-orange-600' : 'bg-white border-zinc-200 text-zinc-500'}`}
                 >
                   <Monitor className="w-5 h-5" /> Desktop Only
                 </button>
               </div>
+
+              <div className="flex items-center gap-3 pt-2">
+                <input
+                  type="checkbox"
+                  id="ann-active-toggle"
+                  checked={formData.active ?? true}
+                  onChange={e => setFormData({ ...formData, active: e.target.checked })}
+                  className="w-4 h-4 text-orange-500 rounded border-zinc-300 focus:ring-orange-500 cursor-pointer"
+                />
+                <label htmlFor="ann-active-toggle" className="text-sm font-semibold text-zinc-800 cursor-pointer">
+                  Active on Storefront
+                </label>
+              </div>
+
+              <div className="pt-4 border-t border-zinc-100 flex justify-end gap-4">
+                <button
+                  type="button"
+                  onClick={() => setIsEditing(false)}
+                  className="px-8 py-3 rounded-2xl font-bold text-zinc-600 hover:bg-zinc-100 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-10 py-3 bg-zinc-900 text-white rounded-2xl font-black hover:bg-zinc-800 transition-all shadow-lg active:scale-95 flex items-center gap-2 cursor-pointer"
+                >
+                  <Save className="w-5 h-5" />
+                  {editingAnn ? 'Update' : 'Launch'}
+                </button>
+              </div>
             </form>
-            <div className="p-8 border-t border-zinc-100 bg-zinc-50 flex justify-end gap-4">
-              <button
-                type="button"
-                onClick={() => setIsEditing(false)}
-                className="px-8 py-3 rounded-2xl font-bold text-zinc-600 hover:bg-zinc-100 transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                onClick={handleSave}
-                className="px-12 py-3 bg-zinc-900 text-white rounded-2xl font-black hover:bg-zinc-800 transition-all shadow-lg active:scale-95 flex items-center gap-2"
-              >
-                <Save className="w-5 h-5" />
-                {editingAnn ? 'Update' : 'Launch'}
-              </button>
-            </div>
           </div>
         </div>
       )}

@@ -11,6 +11,8 @@ import { formatPrice } from '../utils';
 import { RecentlyViewed } from '../components/RecentlyViewed';
 import { ImageZoom } from '../components/ImageZoom';
 import { FeaturedPromoCard } from '../components/FeaturedPromoCard';
+import { ShoeLayoutSwitcher, getShoeGridClassName } from '../components/ShoeLayoutSwitcher';
+import { isPromoActiveNow } from '../utils/promoHelpers';
 import {
   PRIMARY_COLLECTION_LINKS,
   buildCanonicalUrl,
@@ -24,7 +26,7 @@ export function Shop() {
   const { collectionSlug } = useParams<{ collectionSlug?: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { searchQuery, setSearchQuery, wishlistItems, addToCart, toggleWishlist, isInWishlist } = useCart();
+  const { searchQuery, setSearchQuery, wishlistItems, addToCart, toggleWishlist, isInWishlist, shoeLayout } = useCart();
 
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
   const [selectedSize, setSelectedSize] = useState<number | null>(null);
@@ -384,12 +386,13 @@ export function Shop() {
               </div>
             </div>
 
-            <div className="flex items-center gap-4 w-full sm:w-auto justify-between sm:justify-end relative">
-              <span className="text-sm text-zinc-500 font-medium">{filteredProducts.length} Results</span>
+            <div className="flex flex-wrap items-center gap-3 w-full lg:w-auto justify-between lg:justify-end relative">
+              <span className="text-sm text-zinc-500 font-medium tabular-nums">{filteredProducts.length} Results</span>
+              <ShoeLayoutSwitcher compact />
               <div className="relative">
                 <button
                   onClick={() => setIsSortOpen(!isSortOpen)}
-                  className="flex items-center gap-2 px-6 py-3 bg-white border border-zinc-200 rounded-2xl text-sm font-bold text-zinc-900 hover:bg-zinc-50 transition-all shadow-sm"
+                  className="flex items-center gap-2 px-5 py-2.5 bg-white border border-zinc-200 rounded-2xl text-sm font-bold text-zinc-900 hover:bg-zinc-50 transition-all shadow-sm cursor-pointer"
                 >
                   <SlidersHorizontal className="w-4 h-4" />
                   {sortBy}
@@ -421,17 +424,27 @@ export function Shop() {
           </div>
         )}
 
+        {showWishlist && (
+          <div className="flex flex-wrap items-center justify-between gap-4 mb-8 pb-5 border-b border-zinc-200">
+            <span className="text-sm text-zinc-500 font-medium tabular-nums">
+              {filteredProducts.length} {filteredProducts.length === 1 ? 'Saved Shoe' : 'Saved Shoes'}
+            </span>
+            <ShoeLayoutSwitcher compact />
+          </div>
+        )}
+
         {/* Product Grid */}
         {(() => {
           const activeShopPromos = promoCampaigns.filter((p) => {
-            if (!p.active) return false;
+            if (!isPromoActiveNow(p)) return false;
             if (p.placement !== 'all' && p.placement !== 'shop-grid') return false;
-            if (p.endDate && new Date(p.endDate).getTime() < Date.now()) return false;
             return true;
           });
 
+          const promoHeightClass = shoeLayout === 'straight' ? 'min-h-[220px] sm:min-h-[240px]' : '';
+
           return (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 sm:gap-8">
+            <div className={getShoeGridClassName(shoeLayout, 'shop')}>
               {filteredProducts.map((product, index) => (
                 <React.Fragment key={product.id}>
                   {index === 2 && activeShopPromos[0] && (
@@ -441,7 +454,7 @@ export function Shop() {
                       transition={{ duration: 0.4 }}
                       className="col-span-1"
                     >
-                      <FeaturedPromoCard campaign={activeShopPromos[0]} />
+                      <FeaturedPromoCard campaign={activeShopPromos[0]} className={promoHeightClass} />
                     </motion.div>
                   )}
 
@@ -452,7 +465,7 @@ export function Shop() {
                       transition={{ duration: 0.4 }}
                       className="col-span-1"
                     >
-                      <FeaturedPromoCard campaign={activeShopPromos[1]} />
+                      <FeaturedPromoCard campaign={activeShopPromos[1]} className={promoHeightClass} />
                     </motion.div>
                   )}
 

@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { useStore } from '../context/StoreContext';
-import { Sparkles, Clock, Ticket, Check, X, ArrowRight } from 'lucide-react';
+import { Clock, Ticket, X, ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { getPromoDismissKey, isPromoActiveNow } from '../utils/promoHelpers';
 
 function calculateTimeLeft(endDateStr?: string) {
   if (!endDateStr) return null;
   const diff = new Date(endDateStr).getTime() - Date.now();
-  if (diff <= 0) return null;
+  if (Number.isNaN(diff) || diff <= 0) return null;
 
   const hours = Math.floor(diff / (1000 * 60 * 60));
   const minutes = Math.floor((diff / (1000 * 60)) % 60);
@@ -17,28 +18,39 @@ function calculateTimeLeft(endDateStr?: string) {
 
 export function StickyPromoBanner() {
   const { promoCampaigns } = useStore();
-  const [isDismissed, setIsDismissed] = useState(() => {
+  const [dismissedKeys, setDismissedKeys] = useState<string[]>(() => {
     try {
-      return sessionStorage.getItem('solemate_promo_banner_dismissed') === 'true';
-    } catch {
-      return false;
-    }
+      const saved = sessionStorage.getItem('solemate_dismissed_promo_keys');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return [];
   });
   const [copied, setCopied] = useState(false);
 
   // Find active campaign for top-banner or all
   const activePromo = promoCampaigns.find(p => {
-    if (!p.active) return false;
+    if (!isPromoActiveNow(p)) return false;
     if (p.placement !== 'all' && p.placement !== 'top-banner') return false;
-    if (p.endDate && new Date(p.endDate).getTime() < Date.now()) return false;
     return true;
   });
 
-  const [timeLeft, setTimeLeft] = useState(() => calculateTimeLeft(activePromo?.endDate));
+  const dismissKey = activePromo ? getPromoDismissKey(activePromo) : null;
+  const isDismissed = Boolean(dismissKey && dismissedKeys.includes(dismissKey));
+
+  const [timeLeft, setTimeLeft] = useState(() =>
+    activePromo?.countdown ? calculateTimeLeft(activePromo.endDate) : null
+  );
 
   useEffect(() => {
-    if (!activePromo?.countdown || !activePromo?.endDate) return;
+    if (!activePromo?.countdown || !activePromo?.endDate) {
+      setTimeLeft(null);
+      return;
+    }
 
+    setTimeLeft(calculateTimeLeft(activePromo.endDate));
     const timer = setInterval(() => {
       setTimeLeft(calculateTimeLeft(activePromo.endDate));
     }, 1000);
@@ -49,10 +61,14 @@ export function StickyPromoBanner() {
   if (!activePromo || isDismissed) return null;
 
   const handleDismiss = () => {
-    setIsDismissed(true);
-    try {
-      sessionStorage.setItem('solemate_promo_banner_dismissed', 'true');
-    } catch {}
+    if (!dismissKey) return;
+    setDismissedKeys(prev => {
+      const next = prev.includes(dismissKey) ? prev : [...prev, dismissKey];
+      try {
+        sessionStorage.setItem('solemate_dismissed_promo_keys', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
   };
 
   const handleCopy = (e: React.MouseEvent) => {

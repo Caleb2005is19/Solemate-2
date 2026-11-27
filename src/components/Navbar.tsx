@@ -9,16 +9,30 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Logo } from './Logo';
 import { HamburgerNotificationTab, NotificationToastDock } from './NotificationCenter';
 import { StickyPromoBanner } from './StickyPromoBanner';
+import { isAnnouncementActiveNow } from '../utils/promoHelpers';
 
 export function Navbar() {
   const { cartCount, setIsCartOpen, wishlistItems, searchQuery, setSearchQuery } = useCart();
-  const { currentUser, isAdmin, currentSellerId, setIsAuthModalOpen, siteSettings } = useStore();
+  const { currentUser, isAdmin, currentSellerId, setIsAuthModalOpen, siteSettings, announcements } = useStore();
   const { unreadCount } = useNotifications();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
   const navigate = useNavigate();
+
+  React.useEffect(() => {
+    const onResize = () => setIsMobileViewport(window.innerWidth < 768);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const activeBannerAnnouncement = announcements.find(
+    ann => ann.type === 'banner' && isAnnouncementActiveNow(ann, isMobileViewport)
+  );
 
   const rawContactPhone = siteSettings?.phoneNumbers?.[0] || siteSettings?.whatsappNumber;
   const hasRealPhone = Boolean(rawContactPhone && !rawContactPhone.includes('700 000') && !rawContactPhone.includes('700000000'));
@@ -39,15 +53,44 @@ export function Navbar() {
   return (
     <header className="sticky top-0 z-50 w-full">
       <StickyPromoBanner />
-      {/* Top Bar */}
-      <div className="bg-zinc-900 text-white text-xs sm:text-sm py-2 px-4 text-center flex justify-center items-center gap-4">
-        <span>Free Delivery in Nairobi CBD</span>
-        <span className="hidden sm:inline text-zinc-600">|</span>
-        <span className="hidden sm:inline">Countrywide Delivery via Fargo Courier</span>
-        {hasRealPhone && rawContactPhone && (
-          <>
+      {/* Dynamic Announcement Top Bar / Store Utility Bar */}
+      {(activeBannerAnnouncement || hasRealPhone) && (
+        <div className="bg-zinc-900 text-white text-xs sm:text-sm py-2 px-4 text-center flex flex-wrap justify-center items-center gap-x-4 gap-y-1">
+          {activeBannerAnnouncement && (
+            activeBannerAnnouncement.link ? (
+              /^https?:\/\//i.test(activeBannerAnnouncement.link) ? (
+                <a
+                  href={activeBannerAnnouncement.link}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-orange-400 transition-colors font-medium"
+                >
+                  <strong className="font-bold text-orange-400 mr-1.5">{activeBannerAnnouncement.title}</strong>
+                  {activeBannerAnnouncement.message}
+                </a>
+              ) : (
+                <Link
+                  to={activeBannerAnnouncement.link}
+                  className="hover:text-orange-400 transition-colors font-medium"
+                >
+                  <strong className="font-bold text-orange-400 mr-1.5">{activeBannerAnnouncement.title}</strong>
+                  {activeBannerAnnouncement.message}
+                </Link>
+              )
+            ) : (
+              <span>
+                <strong className="font-bold text-orange-400 mr-1.5">{activeBannerAnnouncement.title}</strong>
+                {activeBannerAnnouncement.message}
+              </span>
+            )
+          )}
+
+          {activeBannerAnnouncement && hasRealPhone && (
             <span className="hidden sm:inline text-zinc-600">|</span>
-            <a 
+          )}
+
+          {hasRealPhone && rawContactPhone && (
+            <a
               href={`tel:${cleanTel}`}
               className="flex items-center gap-1.5 hover:text-orange-400 transition-colors font-medium text-white"
               title="Call store support directly"
@@ -55,9 +98,9 @@ export function Navbar() {
               <Phone className="w-3 h-3 text-orange-500" />
               <span>{rawContactPhone}</span>
             </a>
-          </>
-        )}
-      </div>
+          )}
+        </div>
+      )}
       
       <nav className="w-full bg-white/90 backdrop-blur-md border-b border-zinc-200 shadow-sm">
         <AnimatePresence>

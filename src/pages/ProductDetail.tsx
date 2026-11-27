@@ -7,6 +7,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { formatPrice } from '../utils';
 import { SEO } from '../components/SEO';
 import { ProductCard } from '../components/ProductCard';
+import { ShoeLayoutSwitcher, getShoeGridClassName } from '../components/ShoeLayoutSwitcher';
 import { RecentlyViewed } from '../components/RecentlyViewed';
 import { ImageZoom } from '../components/ImageZoom';
 import { Product, Review } from '../types';
@@ -144,7 +145,7 @@ export function ProductDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { products, currentUser, featureToggles, siteSettings } = useStore();
-  const { addToCart, toggleWishlist, isInWishlist, addToRecentlyViewed } = useCart();
+  const { addToCart, toggleWishlist, isInWishlist, addToRecentlyViewed, shoeLayout } = useCart();
   
   const product = products.find(p => p.id === id);
   const [selectedSize, setSelectedSize] = useState<number | null>(null);
@@ -875,43 +876,37 @@ export function ProductDetail() {
 
         {/* Related Products Section */}
         <div className="mt-24 pt-16 border-t border-zinc-100">
-          <div className="flex items-end justify-between mb-8">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
             <div>
               <h2 className="text-3xl font-black text-zinc-900 tracking-tight mb-2">Related Products</h2>
               <p className="text-zinc-500 font-medium">You might also like these sneakers</p>
             </div>
-            <Link to="/shop" className="hidden sm:flex items-center gap-2 text-sm font-bold text-zinc-400 hover:text-orange-500 transition-colors group">
-              View All Shop
-              <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-            </Link>
+            <div className="flex flex-wrap items-center justify-between sm:justify-end gap-4">
+              <ShoeLayoutSwitcher compact />
+              <Link to="/shop" className="hidden sm:flex items-center gap-2 text-sm font-bold text-zinc-400 hover:text-orange-500 transition-colors group whitespace-nowrap shrink-0">
+                View All Shop
+                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+              </Link>
+            </div>
           </div>
 
-          <div className="relative group/carousel">
-            <div className="flex gap-6 overflow-x-auto pb-8 scrollbar-hide snap-x snap-mandatory">
-              {products
-                .filter(p => p.id !== product.id && (p.category === product.category || p.brand === product.brand))
-                .slice(0, 8)
-                .map((relatedProduct) => (
-                  <div key={relatedProduct.id} className="flex-shrink-0 w-[280px] sm:w-[320px] snap-start">
-                    <ProductCard 
-                      product={relatedProduct} 
-                      onQuickView={(p) => {
-                        setQuickViewProduct(p);
-                        setQvSize(null);
-                        setQvColor(p.color || null);
-                        setQvImageIndex(0);
-                      }}
-                    />
-                  </div>
-                ))}
-            </div>
-            
-            {/* Carousel Navigation Hints (Mobile) */}
-            <div className="sm:hidden flex justify-center gap-1 mt-2">
-              <div className="w-8 h-1 bg-orange-500 rounded-full" />
-              <div className="w-2 h-1 bg-zinc-200 rounded-full" />
-              <div className="w-2 h-1 bg-zinc-200 rounded-full" />
-            </div>
+          <div className={getShoeGridClassName(shoeLayout, 'home')}>
+            {products
+              .filter(p => p.id !== product.id && (p.category === product.category || p.brand === product.brand))
+              .slice(0, 8)
+              .map((relatedProduct) => (
+                <div key={relatedProduct.id}>
+                  <ProductCard 
+                    product={relatedProduct} 
+                    onQuickView={(p) => {
+                      setQuickViewProduct(p);
+                      setQvSize(null);
+                      setQvColor(p.color || null);
+                      setQvImageIndex(0);
+                    }}
+                  />
+                </div>
+              ))}
           </div>
         </div>
 

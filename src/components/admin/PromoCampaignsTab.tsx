@@ -40,6 +40,15 @@ export function PromoCampaignsTab() {
   const [feedback, setFeedback] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
 
+  const toLocalDateTimeInput = (iso?: string) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const offset = d.getTimezoneOffset();
+    const local = new Date(d.getTime() - offset * 60 * 1000);
+    return local.toISOString().slice(0, 16);
+  };
+
   // Form state
   const [formData, setFormData] = useState<Partial<PromoCampaign>>({
     title: '',
@@ -54,7 +63,7 @@ export function PromoCampaignsTab() {
     active: true,
     countdown: true,
     theme: 'dark',
-    endDate: new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString().slice(0, 16),
+    endDate: toLocalDateTimeInput(new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString()),
   });
 
   const [isUploadingImage, setIsUploadingImage] = useState(false);
@@ -178,7 +187,7 @@ export function PromoCampaignsTab() {
       subtitle: '',
       badgeText: '20% OFF',
       placement: 'all',
-      couponCode: 'AIR20',
+      couponCode: '',
       discountPercentage: 20,
       image: 'https://images.unsplash.com/photo-1552346154-21d32810aba3?auto=format&fit=crop&w=800&q=80',
       link: '/shop',
@@ -186,7 +195,7 @@ export function PromoCampaignsTab() {
       active: true,
       countdown: true,
       theme: 'dark',
-      endDate: new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString().slice(0, 16),
+      endDate: toLocalDateTimeInput(new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString()),
     });
     setIsModalOpen(true);
   };
@@ -195,20 +204,61 @@ export function PromoCampaignsTab() {
     setEditingPromo(promo);
     setFormData({
       ...promo,
-      endDate: promo.endDate ? new Date(promo.endDate).toISOString().slice(0, 16) : '',
+      endDate: toLocalDateTimeInput(promo.endDate),
     });
     setIsModalOpen(true);
+  };
+
+  const handleToggleActive = async (promo: PromoCampaign) => {
+    try {
+      const nextActive = !promo.active;
+      await updatePromoCampaign(promo.id, { active: nextActive });
+      setFeedback({
+        message: `Campaign "${promo.title}" ${nextActive ? 'activated' : 'paused'} and saved.`,
+        type: 'success'
+      });
+      setTimeout(() => setFeedback(null), 3500);
+    } catch (err: any) {
+      setFeedback({ message: 'Failed to update campaign status: ' + (err.message || String(err)), type: 'error' });
+      setTimeout(() => setFeedback(null), 5000);
+    }
+  };
+
+  const handleDelete = async (promo: PromoCampaign) => {
+    try {
+      await deletePromoCampaign(promo.id);
+      setFeedback({ message: `Campaign "${promo.title}" permanently removed.`, type: 'success' });
+      setTimeout(() => setFeedback(null), 3500);
+    } catch (err: any) {
+      setFeedback({ message: 'Failed to delete campaign: ' + (err.message || String(err)), type: 'error' });
+      setTimeout(() => setFeedback(null), 5000);
+    }
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.title?.trim()) return;
 
+    const normalizedCoupon = formData.couponCode?.trim().toUpperCase();
+    const parsedEndDate = formData.endDate ? new Date(formData.endDate) : null;
+    const isoEndDate = parsedEndDate && !Number.isNaN(parsedEndDate.getTime()) ? parsedEndDate.toISOString() : undefined;
+
     try {
       if (editingPromo) {
         await updatePromoCampaign(editingPromo.id, {
-          ...formData,
-          endDate: formData.endDate ? new Date(formData.endDate).toISOString() : undefined,
+          title: formData.title.trim(),
+          subtitle: formData.subtitle?.trim() || '',
+          badgeText: formData.badgeText?.trim() || '',
+          placement: formData.placement || 'all',
+          couponCode: normalizedCoupon || undefined,
+          discountPercentage: Number(formData.discountPercentage) || 0,
+          image: formData.image?.trim() || undefined,
+          link: formData.link?.trim() || '/shop',
+          ctaText: formData.ctaText?.trim() || 'Shop Now',
+          active: formData.active ?? true,
+          countdown: formData.countdown ?? false,
+          endDate: isoEndDate,
+          theme: formData.theme || 'dark',
         });
         setFeedback({ message: 'Campaign updated and saved to database!', type: 'success' });
       } else {
@@ -218,14 +268,14 @@ export function PromoCampaignsTab() {
           subtitle: formData.subtitle?.trim() || '',
           badgeText: formData.badgeText?.trim() || 'PROMO',
           placement: formData.placement || 'all',
-          couponCode: formData.couponCode?.trim().toUpperCase(),
+          couponCode: normalizedCoupon || undefined,
           discountPercentage: Number(formData.discountPercentage) || 0,
-          image: formData.image || 'https://images.unsplash.com/photo-1552346154-21d32810aba3?auto=format&fit=crop&w=800&q=80',
+          image: formData.image?.trim() || 'https://images.unsplash.com/photo-1552346154-21d32810aba3?auto=format&fit=crop&w=800&q=80',
           link: formData.link?.trim() || '/shop',
           ctaText: formData.ctaText?.trim() || 'Shop Now',
           active: formData.active ?? true,
           countdown: formData.countdown ?? true,
-          endDate: formData.endDate ? new Date(formData.endDate).toISOString() : undefined,
+          endDate: isoEndDate,
           theme: formData.theme || 'dark',
           utmSource: formData.title.toLowerCase().replace(/\s+/g, '_'),
           stats: { views: 0, clicks: 0 },
@@ -235,12 +285,11 @@ export function PromoCampaignsTab() {
         setFeedback({ message: 'New promo campaign created and saved to database!', type: 'success' });
       }
       setTimeout(() => setFeedback(null), 4000);
+      setIsModalOpen(false);
     } catch (err: any) {
       setFeedback({ message: 'Error saving to database: ' + (err.message || String(err)), type: 'error' });
       setTimeout(() => setFeedback(null), 5000);
     }
-
-    setIsModalOpen(false);
   };
 
   const handleImageFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -473,7 +522,7 @@ export function PromoCampaignsTab() {
                           <div className="flex items-center gap-1">
                             <button
                               type="button"
-                              onClick={() => updatePromoCampaign(promo.id, { active: !promo.active })}
+                              onClick={() => handleToggleActive(promo)}
                               className={`text-xs px-2.5 py-1 rounded-lg font-semibold transition-colors cursor-pointer ${
                                 promo.active 
                                   ? 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200' 
@@ -492,7 +541,7 @@ export function PromoCampaignsTab() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => deletePromoCampaign(promo.id)}
+                              onClick={() => handleDelete(promo)}
                               className="p-1.5 text-zinc-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors cursor-pointer"
                               title="Delete campaign"
                             >
@@ -738,19 +787,21 @@ export function PromoCampaignsTab() {
                 </div>
               </div>
 
-              {/* Countdown & End Date */}
-              <div className="grid grid-cols-2 gap-4 pt-2 border-t border-zinc-100">
-                <div className="flex items-center gap-3 pt-4">
-                  <input
-                    type="checkbox"
-                    id="countdown-toggle"
-                    checked={formData.countdown}
-                    onChange={(e) => setFormData(prev => ({ ...prev, countdown: e.target.checked }))}
-                    className="w-4 h-4 text-orange-500 rounded border-zinc-300 focus:ring-orange-500 cursor-pointer"
-                  />
-                  <label htmlFor="countdown-toggle" className="text-xs font-semibold text-zinc-800 cursor-pointer">
-                    Enable Countdown Timer
+              {/* Countdown, Theme & Active Status */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-zinc-100">
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-700 mb-1">
+                    Card Theme
                   </label>
+                  <select
+                    value={formData.theme || 'dark'}
+                    onChange={(e) => setFormData(prev => ({ ...prev, theme: e.target.value as any }))}
+                    className="w-full px-3.5 py-2.5 bg-zinc-50 border border-zinc-200 rounded-xl text-xs font-medium text-zinc-900 focus:outline-hidden focus:ring-2 focus:ring-orange-500"
+                  >
+                    <option value="dark">Dark Editorial</option>
+                    <option value="orange">Brand Orange</option>
+                    <option value="clean">Light & Warm</option>
+                  </select>
                 </div>
 
                 <div>
@@ -759,10 +810,36 @@ export function PromoCampaignsTab() {
                   </label>
                   <input
                     type="datetime-local"
-                    value={formData.endDate}
+                    value={formData.endDate || ''}
                     onChange={(e) => setFormData(prev => ({ ...prev, endDate: e.target.value }))}
                     className="w-full px-3.5 py-2 bg-zinc-50 border border-zinc-200 rounded-xl text-xs text-zinc-900 focus:outline-hidden focus:ring-2 focus:ring-orange-500 font-mono"
                   />
+                </div>
+
+                <div className="flex items-center gap-3 pt-1">
+                  <input
+                    type="checkbox"
+                    id="countdown-toggle"
+                    checked={Boolean(formData.countdown)}
+                    onChange={(e) => setFormData(prev => ({ ...prev, countdown: e.target.checked }))}
+                    className="w-4 h-4 text-orange-500 rounded border-zinc-300 focus:ring-orange-500 cursor-pointer"
+                  />
+                  <label htmlFor="countdown-toggle" className="text-xs font-semibold text-zinc-800 cursor-pointer">
+                    Enable Countdown Timer
+                  </label>
+                </div>
+
+                <div className="flex items-center gap-3 pt-1">
+                  <input
+                    type="checkbox"
+                    id="active-toggle"
+                    checked={formData.active ?? true}
+                    onChange={(e) => setFormData(prev => ({ ...prev, active: e.target.checked }))}
+                    className="w-4 h-4 text-orange-500 rounded border-zinc-300 focus:ring-orange-500 cursor-pointer"
+                  />
+                  <label htmlFor="active-toggle" className="text-xs font-semibold text-zinc-800 cursor-pointer">
+                    Active & Visible on Storefront
+                  </label>
                 </div>
               </div>
 

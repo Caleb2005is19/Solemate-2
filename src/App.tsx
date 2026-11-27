@@ -12,6 +12,7 @@ import BackToTop from './components/BackToTop';
 import ScrollToTop from './components/ScrollToTop';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { MaintenanceGuard } from './components/MaintenanceGuard';
+import { StorefrontAnnouncements } from './components/StorefrontAnnouncements';
 
 // Lazy load pages for better performance
 const Home = lazy(() => import('./pages/Home').then(m => ({ default: m.Home })));
@@ -74,10 +75,13 @@ function AppLayout() {
     );
   }
 
+  const isDashboardRoute = location.pathname.startsWith('/admin') || location.pathname.startsWith('/seller');
+
   return (
     <div className="min-h-screen bg-white font-sans text-zinc-900 selection:bg-orange-500/30">
       <Navbar />
       <CartDrawer />
+      {!isDashboardRoute && <StorefrontAnnouncements />}
       <main>
         <Suspense fallback={<PageLoader />}>
           <Routes>

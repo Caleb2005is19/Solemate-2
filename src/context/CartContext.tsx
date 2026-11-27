@@ -1,6 +1,27 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback, useMemo } from 'react';
 import { CartItem, Product } from '../types';
 
+export type ShoeLayoutMode = 'straight' | 'side-by-side' | 'grid';
+
+const SHOE_LAYOUT_STORAGE_KEY = 'solemate_shoe_layout';
+
+function getInitialShoeLayout(): ShoeLayoutMode {
+  if (typeof window !== 'undefined') {
+    try {
+      const saved = localStorage.getItem(SHOE_LAYOUT_STORAGE_KEY);
+      if (saved === 'straight' || saved === 'side-by-side' || saved === 'grid') {
+        return saved;
+      }
+    } catch {
+      // Ignore storage access failures
+    }
+    if (window.innerWidth < 1024) {
+      return 'side-by-side';
+    }
+  }
+  return 'grid';
+}
+
 interface CartContextType {
   items: CartItem[];
   addToCart: (product: Product, size: number, color?: string) => void;
@@ -20,6 +41,9 @@ interface CartContextType {
   setSearchQuery: (query: string) => void;
   recentlyViewed: Product[];
   addToRecentlyViewed: (product: Product) => void;
+
+  shoeLayout: ShoeLayoutMode;
+  setShoeLayout: (layout: ShoeLayoutMode) => void;
 }
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
@@ -39,6 +63,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     return saved ? JSON.parse(saved) : [];
   });
   const [searchQuery, setSearchQuery] = useState('');
+  const [shoeLayout, setShoeLayout] = useState<ShoeLayoutMode>(getInitialShoeLayout);
 
   useEffect(() => {
     localStorage.setItem('cart_items', JSON.stringify(items));
@@ -51,6 +76,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     localStorage.setItem('recently_viewed', JSON.stringify(recentlyViewed));
   }, [recentlyViewed]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SHOE_LAYOUT_STORAGE_KEY, shoeLayout);
+    } catch {
+      // Ignore storage access failures
+    }
+  }, [shoeLayout]);
 
   const addToRecentlyViewed = useCallback((product: Product) => {
     setRecentlyViewed((prev) => {
@@ -143,7 +176,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
         searchQuery,
         setSearchQuery,
         recentlyViewed,
-        addToRecentlyViewed
+        addToRecentlyViewed,
+        shoeLayout,
+        setShoeLayout
       }}
     >
       {children}

@@ -76,26 +76,55 @@ export function Checkout() {
           discountPercentage
         });
         setCouponSuccess(`Coupon "${body.code}" applied! ${discountPercentage}% discount added.`);
+      } else if (res.status < 500) {
+        setCouponError(body.error || 'Invalid or expired promo code');
       } else {
-        setCouponError(body.error || 'Invalid coupon code. Try SOLE20 or WELCOME10');
+        throw new Error(body.error || 'Server coupon check unavailable');
       }
     } catch (err: any) {
-      console.warn('Coupon lookup API failed:', err.message);
-      // Client-side hardcoded fallback if server is unreachable
-      const fallbackCoupons: Record<string, number> = {
-        'SOLE20': 20,
-        'WELCOME10': 10,
-        'SNEAKERHEAD': 15
-      };
-      if (fallbackCoupons[formattedCode] !== undefined) {
-        const discount = fallbackCoupons[formattedCode];
-        setAppliedCoupon({
-          code: formattedCode,
-          discountPercentage: discount
-        });
-        setCouponSuccess(`Coupon "${formattedCode}" applied! ${discount}% discount added.`);
-      } else {
-        setCouponError('Error validating coupon. Try SOLE20 or WELCOME10');
+      console.warn('Coupon lookup API failed, checking Firestore directly:', err.message);
+      try {
+        const couponSnap = await getDocs(query(collection(db, 'coupons'), where('code', '==', formattedCode)));
+        if (!couponSnap.empty) {
+          const data = couponSnap.docs[0].data();
+          const isActive = data.isActive !== false;
+          const maxUses = data.maxUses ?? 100;
+          const usedCount = data.usedCount ?? 0;
+          const expired = data.expiryDate ? new Date(data.expiryDate) < new Date() : false;
+
+          if (!isActive) {
+            setCouponError('This coupon is currently inactive');
+          } else if (expired) {
+            setCouponError('This coupon code has expired');
+          } else if (usedCount >= maxUses) {
+            setCouponError('This coupon has reached its maximum uses');
+          } else {
+            const discount = Number(data.discountPercentage ?? data.discount ?? 0);
+            setAppliedCoupon({ code: formattedCode, discountPercentage: discount });
+            setCouponSuccess(`Coupon "${formattedCode}" applied! ${discount}% discount added.`);
+          }
+          return;
+        }
+
+        const promoSnap = await getDocs(query(collection(db, 'promo_campaigns'), where('couponCode', '==', formattedCode)));
+        if (!promoSnap.empty) {
+          const promo = promoSnap.docs[0].data();
+          const now = Date.now();
+          const startOk = !promo.startDate || new Date(promo.startDate).getTime() <= now;
+          const endOk = !promo.endDate || new Date(promo.endDate).getTime() >= now;
+          if (promo.active === false || !startOk || !endOk) {
+            setCouponError('This promotion has ended or is paused');
+          } else {
+            const discount = Number(promo.discountPercentage ?? 0);
+            setAppliedCoupon({ code: formattedCode, discountPercentage: discount });
+            setCouponSuccess(`Promo "${formattedCode}" applied! ${discount}% discount added.`);
+          }
+          return;
+        }
+
+        setCouponError('Invalid or expired promo code');
+      } catch {
+        setCouponError('Unable to verify coupon right now. Please try again.');
       }
     } finally {
       setIsValidatingCoupon(false);

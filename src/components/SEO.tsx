@@ -8,6 +8,7 @@ import {
   resolveAbsoluteUrl,
   safeJsonLdStringify,
 } from '../utils/seoConfig';
+import { isPromoActiveNow } from '../utils/promoHelpers';
 
 interface SEOProps {
   title?: string;
@@ -72,7 +73,7 @@ export function SEO({
   const activePromoSchemas =
     !noindex && promotions.length > 0
       ? promotions
-          .filter((p) => p.active)
+          .filter((p) => isPromoActiveNow(p))
           .map((p) => ({
             '@context': 'https://schema.org',
             '@type': 'SaleEvent',

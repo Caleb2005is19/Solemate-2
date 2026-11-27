@@ -15,7 +15,7 @@ import {
   PromoCampaign 
 } from '../types';
 import { db, auth } from '../firebase';
-import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc, getDoc, query, where, Query, or, orderBy, writeBatch } from 'firebase/firestore';
+import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc, deleteField, getDoc, query, where, Query, or, orderBy, writeBatch } from 'firebase/firestore';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { logSystemError, initGlobalErrorListeners } from '../services/loggingService';
 
@@ -72,6 +72,18 @@ function stripUndefined(obj: any) {
     }
   });
   return newObj;
+}
+
+function buildFirestoreUpdates(updates: Record<string, any>) {
+  const out: Record<string, any> = {};
+  Object.keys(updates).forEach(key => {
+    if (updates[key] === undefined) {
+      out[key] = deleteField();
+    } else {
+      out[key] = updates[key];
+    }
+  });
+  return out;
 }
 
 interface StoreContextType {
@@ -190,7 +202,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return null;
   });
   const [contentBlocks, setContentBlocks] = useState<ContentBlock[]>([]);
-  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const [announcements, setAnnouncements] = useState<Announcement[]>(() => {
+    try {
+      const cached = localStorage.getItem('solemate_cached_announcements');
+      if (cached !== null) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return [];
+  });
   const [contactMessages, setContactMessages] = useState<ContactMessage[]>([]);
   const [homepageSections, setHomepageSections] = useState<HomepageSection[]>(() => {
     try {
@@ -202,48 +223,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [promoCampaigns, setPromoCampaigns] = useState<PromoCampaign[]>(() => {
     try {
       const saved = localStorage.getItem('solemate_promo_campaigns');
-      if (saved) {
+      if (saved !== null) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
       }
     } catch {}
-    return [
-      {
-        id: 'promo-flash-weekend',
-        title: 'Weekend Air Jordan Drop',
-        subtitle: 'Exclusive retro editions · Limited stock in Nairobi CBD',
-        badgeText: '20% OFF',
-        placement: 'all',
-        couponCode: 'AIR20',
-        discountPercentage: 20,
-        image: 'https://images.unsplash.com/photo-1552346154-21d32810aba3?auto=format&fit=crop&w=800&q=80',
-        link: '/shop?gender=Men',
-        ctaText: 'Shop Retro Drop',
-        active: true,
-        countdown: true,
-        endDate: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString(),
-        theme: 'dark',
-        utmSource: 'weekend_drop',
-        stats: { views: 142, clicks: 38 }
-      },
-      {
-        id: 'promo-free-delivery',
-        title: 'Free Nairobi CBD & Westlands Delivery',
-        subtitle: 'On all orders above KES 5,000 this week only',
-        badgeText: 'FREE SHIPPING',
-        placement: 'shop-grid',
-        couponCode: 'DELIVERYFREE',
-        discountPercentage: 0,
-        image: 'https://images.unsplash.com/photo-1595950653106-6c9ebd614d3a?auto=format&fit=crop&w=800&q=80',
-        link: '/shop',
-        ctaText: 'Claim Free Delivery',
-        active: true,
-        countdown: false,
-        theme: 'orange',
-        utmSource: 'free_delivery',
-        stats: { views: 89, clicks: 21 }
-      }
-    ];
+    return [];
   });
   const [lastReadTimestamp, setLastReadTimestamp] = useState<number>(() => {
     const saved = localStorage.getItem('lastReadOrders');
@@ -321,17 +306,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       snapshot.forEach(doc => slrs.push({ id: doc.id, ...doc.data() } as Seller));
       setSellers(slrs);
       try { localStorage.setItem('solemate_cached_sellers', JSON.stringify(slrs)); } catch {}
-      
-      // Update currentSellerId if user is logged in
-      if (currentUser) {
-        const seller = slrs.find(s => s.email.toLowerCase() === currentUser.email?.toLowerCase());
-        if (seller) {
-          setCurrentSellerId(seller.id);
-        } else {
-          setCurrentSellerId(null);
-        }
-      }
-
       setLoading(false);
     }, (error) => {
       handleFirestoreError(error, OperationType.LIST, 'sellers');
@@ -380,6 +354,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const anns: Announcement[] = [];
       snapshot.forEach(doc => anns.push({ id: doc.id, ...doc.data() } as Announcement));
       setAnnouncements(anns);
+      try { localStorage.setItem('solemate_cached_announcements', JSON.stringify(anns)); } catch {}
     }, (error) => {
       console.warn('Silent fallback for announcements subscription:', error.message);
     });
@@ -393,63 +368,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       console.warn('Silent fallback for homepage sections subscription:', error.message);
     });
 
-    const unsubPromos = onSnapshot(collection(db, 'promo_campaigns'), async (snapshot) => {
-      if (!snapshot.empty) {
-        const list: PromoCampaign[] = [];
-        snapshot.forEach(doc => list.push({ id: doc.id, ...doc.data() } as PromoCampaign));
-        setPromoCampaigns(list);
-        try {
-          localStorage.setItem('solemate_promo_campaigns', JSON.stringify(list));
-        } catch {}
-      } else if (auth.currentUser?.email === 'carlisat19@gmail.com') {
-        // Auto-seed initial promo campaigns directly into Firestore so database is not empty
-        try {
-          const initialSeeds: PromoCampaign[] = [
-            {
-              id: 'promo-flash-weekend',
-              title: 'Weekend Air Jordan Drop',
-              subtitle: 'Exclusive retro editions · Limited stock in Nairobi CBD',
-              badgeText: '20% OFF',
-              placement: 'all',
-              couponCode: 'AIR20',
-              discountPercentage: 20,
-              image: 'https://images.unsplash.com/photo-1552346154-21d32810aba3?auto=format&fit=crop&w=800&q=80',
-              link: '/shop?gender=Men',
-              ctaText: 'Shop Retro Drop',
-              active: true,
-              countdown: true,
-              endDate: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString(),
-              theme: 'dark',
-              utmSource: 'weekend_drop',
-              stats: { views: 142, clicks: 38 },
-              createdAt: new Date().toISOString()
-            },
-            {
-              id: 'promo-free-delivery',
-              title: 'Free Nairobi CBD & Westlands Delivery',
-              subtitle: 'On all orders above KES 5,000 this week only',
-              badgeText: 'FREE SHIPPING',
-              placement: 'shop-grid',
-              couponCode: 'DELIVERYFREE',
-              discountPercentage: 0,
-              image: 'https://images.unsplash.com/photo-1595950653106-6c9ebd614d3a?auto=format&fit=crop&w=800&q=80',
-              link: '/shop',
-              ctaText: 'Claim Free Delivery',
-              active: true,
-              countdown: false,
-              theme: 'orange',
-              utmSource: 'free_delivery',
-              stats: { views: 89, clicks: 21 },
-              createdAt: new Date().toISOString()
-            }
-          ];
-          for (const s of initialSeeds) {
-            await setDoc(doc(db, 'promo_campaigns', s.id), s);
-          }
-        } catch (e) {
-          console.warn('Auto-seed promo_campaigns to Firestore error:', e);
-        }
-      }
+    const unsubPromos = onSnapshot(collection(db, 'promo_campaigns'), (snapshot) => {
+      const list: PromoCampaign[] = [];
+      snapshot.forEach(docSnap => list.push({ id: docSnap.id, ...docSnap.data() } as PromoCampaign));
+      list.sort((a, b) => {
+        const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+        const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+        return timeB - timeA;
+      });
+      setPromoCampaigns(list);
+      try {
+        localStorage.setItem('solemate_promo_campaigns', JSON.stringify(list));
+      } catch {}
     }, (error) => {
       console.warn('Silent fallback for promo_campaigns subscription:', error.message);
     });
@@ -465,7 +395,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       unsubHomepage();
       unsubPromos();
     };
-  }, [currentUser]);
+  }, []);
+
+  useEffect(() => {
+    if (!currentUser?.email) {
+      setCurrentSellerId(null);
+      return;
+    }
+    const seller = sellers.find(s => s.email.toLowerCase() === currentUser.email?.toLowerCase());
+    setCurrentSellerId(seller ? seller.id : null);
+  }, [sellers, currentUser]);
 
   useEffect(() => {
     if (!isAdmin) {
@@ -563,7 +502,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const addContentBlock = useCallback(async (block: ContentBlock) => {
     try {
-      await setDoc(doc(db, 'content_blocks', block.id), block);
+      await setDoc(doc(db, 'content_blocks', block.id), stripUndefined(block));
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, `content_blocks/${block.id}`);
     }
@@ -571,7 +510,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const updateContentBlock = useCallback(async (id: string, updates: Partial<ContentBlock>) => {
     try {
-      await updateDoc(doc(db, 'content_blocks', id), updates);
+      await setDoc(doc(db, 'content_blocks', id), buildFirestoreUpdates(updates), { merge: true });
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `content_blocks/${id}`);
     }
@@ -586,16 +525,36 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const addAnnouncement = useCallback(async (a: Announcement) => {
+    const clean = stripUndefined(a);
     try {
-      await setDoc(doc(db, 'announcements', a.id), a);
+      await setDoc(doc(db, 'announcements', clean.id), clean);
+      setAnnouncements(prev => {
+        const updated = [clean, ...prev.filter(item => item.id !== clean.id)];
+        try { localStorage.setItem('solemate_cached_announcements', JSON.stringify(updated)); } catch {}
+        return updated;
+      });
     } catch (error) {
-      handleFirestoreError(error, OperationType.CREATE, `announcements/${a.id}`);
+      handleFirestoreError(error, OperationType.CREATE, `announcements/${clean.id}`);
     }
   }, []);
 
   const updateAnnouncement = useCallback(async (id: string, updates: Partial<Announcement>) => {
+    const cleanUpdates = stripUndefined(updates);
+    const firestoreUpdates = buildFirestoreUpdates(updates);
     try {
-      await updateDoc(doc(db, 'announcements', id), updates);
+      await setDoc(doc(db, 'announcements', id), firestoreUpdates, { merge: true });
+      setAnnouncements(prev => {
+        const updated = prev.map(item => {
+          if (item.id !== id) return item;
+          const next: any = { ...item, ...cleanUpdates };
+          Object.keys(updates).forEach(k => {
+            if ((updates as any)[k] === undefined) delete next[k];
+          });
+          return next;
+        });
+        try { localStorage.setItem('solemate_cached_announcements', JSON.stringify(updated)); } catch {}
+        return updated;
+      });
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `announcements/${id}`);
     }
@@ -604,6 +563,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const deleteAnnouncement = useCallback(async (id: string) => {
     try {
       await deleteDoc(doc(db, 'announcements', id));
+      setAnnouncements(prev => {
+        const updated = prev.filter(item => item.id !== id);
+        try { localStorage.setItem('solemate_cached_announcements', JSON.stringify(updated)); } catch {}
+        return updated;
+      });
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, `announcements/${id}`);
     }
@@ -611,7 +575,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const addContactMessage = useCallback(async (msg: ContactMessage) => {
     try {
-      await setDoc(doc(db, 'contact_messages', msg.id), msg);
+      await setDoc(doc(db, 'contact_messages', msg.id), stripUndefined(msg));
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, `contact_messages/${msg.id}`);
     }
@@ -619,7 +583,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const updateContactMessage = useCallback(async (id: string, updates: Partial<ContactMessage>) => {
     try {
-      await updateDoc(doc(db, 'contact_messages', id), updates);
+      await setDoc(doc(db, 'contact_messages', id), buildFirestoreUpdates(updates), { merge: true });
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `contact_messages/${id}`);
     }
@@ -635,7 +599,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const addHomepageSection = useCallback(async (section: HomepageSection) => {
     try {
-      await setDoc(doc(db, 'homepage_sections', section.id), section);
+      await setDoc(doc(db, 'homepage_sections', section.id), stripUndefined(section));
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, `homepage_sections/${section.id}`);
     }
@@ -643,7 +607,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const updateHomepageSection = useCallback(async (id: string, updates: Partial<HomepageSection>) => {
     try {
-      await updateDoc(doc(db, 'homepage_sections', id), updates);
+      await setDoc(doc(db, 'homepage_sections', id), buildFirestoreUpdates(updates), { merge: true });
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `homepage_sections/${id}`);
     }
@@ -800,14 +764,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const addPromoCampaign = useCallback(async (c: PromoCampaign) => {
     const clean = stripUndefined(c);
-    setPromoCampaigns(prev => {
-      const updated = [clean, ...prev.filter(p => p.id !== clean.id)];
-      try { localStorage.setItem('solemate_promo_campaigns', JSON.stringify(updated)); } catch {}
-      return updated;
-    });
-
     try {
       await setDoc(doc(db, 'promo_campaigns', clean.id), clean);
+      setPromoCampaigns(prev => {
+        const updated = [clean, ...prev.filter(p => p.id !== clean.id)];
+        try { localStorage.setItem('solemate_promo_campaigns', JSON.stringify(updated)); } catch {}
+        return updated;
+      });
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, `promo_campaigns/${clean.id}`);
     }
@@ -815,28 +778,34 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const updatePromoCampaign = useCallback(async (id: string, updates: Partial<PromoCampaign>) => {
     const cleanUpdates = stripUndefined(updates);
-    setPromoCampaigns(prev => {
-      const updated = prev.map(p => p.id === id ? { ...p, ...cleanUpdates } : p);
-      try { localStorage.setItem('solemate_promo_campaigns', JSON.stringify(updated)); } catch {}
-      return updated;
-    });
-
+    const firestoreUpdates = buildFirestoreUpdates(updates);
     try {
-      await updateDoc(doc(db, 'promo_campaigns', id), cleanUpdates);
+      await setDoc(doc(db, 'promo_campaigns', id), firestoreUpdates, { merge: true });
+      setPromoCampaigns(prev => {
+        const updated = prev.map(p => {
+          if (p.id !== id) return p;
+          const next: any = { ...p, ...cleanUpdates };
+          Object.keys(updates).forEach(k => {
+            if ((updates as any)[k] === undefined) delete next[k];
+          });
+          return next;
+        });
+        try { localStorage.setItem('solemate_promo_campaigns', JSON.stringify(updated)); } catch {}
+        return updated;
+      });
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `promo_campaigns/${id}`);
     }
   }, []);
 
   const deletePromoCampaign = useCallback(async (id: string) => {
-    setPromoCampaigns(prev => {
-      const updated = prev.filter(p => p.id !== id);
-      try { localStorage.setItem('solemate_promo_campaigns', JSON.stringify(updated)); } catch {}
-      return updated;
-    });
-
     try {
       await deleteDoc(doc(db, 'promo_campaigns', id));
+      setPromoCampaigns(prev => {
+        const updated = prev.filter(p => p.id !== id);
+        try { localStorage.setItem('solemate_promo_campaigns', JSON.stringify(updated)); } catch {}
+        return updated;
+      });
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, `promo_campaigns/${id}`);
     }

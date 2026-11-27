@@ -2,16 +2,20 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ShieldCheck, Truck, Ruler } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
+import { useCart } from '../context/CartContext';
 import { ProductCard } from '../components/ProductCard';
+import { ShoeLayoutSwitcher, getShoeGridClassName } from '../components/ShoeLayoutSwitcher';
 import { motion } from 'motion/react';
 import { SEO } from '../components/SEO';
 import { ImageWithSkeleton } from '../components/ImageWithSkeleton';
 import { FeaturedPromoCard } from '../components/FeaturedPromoCard';
 import { CANONICAL_ORIGIN, buildCanonicalUrl } from '../utils/seoConfig';
+import { isPromoActiveNow } from '../utils/promoHelpers';
 
 export function Home() {
   const { products, homepageSections, siteSettings, promoCampaigns } = useStore();
-  const homePromo = promoCampaigns.find(c => c.active && (c.placement === 'homepage-grid' || c.placement === 'all'));
+  const { shoeLayout } = useCart();
+  const homePromo = promoCampaigns.find(c => isPromoActiveNow(c) && (c.placement === 'homepage-grid' || c.placement === 'all'));
   const featuredProducts = products.slice(0, 4);
 
   const activeSections = homepageSections.filter(s => s.active);
@@ -112,24 +116,26 @@ export function Home() {
             {section.type === 'featured_products' && (
               <section className="py-24 bg-zinc-50">
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                  <div className="flex justify-between items-end mb-12">
+                  <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10 sm:mb-12">
                     <div>
                       <h2 className="text-3xl font-bold text-zinc-900 tracking-tight">{section.title}</h2>
                       <p className="text-zinc-500 mt-2">{section.subtitle}</p>
                     </div>
+                    <ShoeLayoutSwitcher compact />
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+                  <div className={getShoeGridClassName(shoeLayout, 'home')}>
                     {(() => {
                       const prods = (section.config?.category
                         ? products.filter(p => p.category === section.config?.category)
                         : products).slice(0, homePromo ? 3 : (section.config?.limit || 4));
+                      const promoHeightClass = shoeLayout === 'straight' ? 'min-h-[220px] sm:min-h-[240px]' : '';
                       return (
                         <>
                           {prods.map((product, idx) => (
                             <React.Fragment key={product.id}>
                               {idx === 1 && homePromo && (
                                 <div className="col-span-1">
-                                  <FeaturedPromoCard campaign={homePromo} />
+                                  <FeaturedPromoCard campaign={homePromo} className={promoHeightClass} />
                                 </div>
                               )}
                               <ProductCard product={product} />
@@ -137,7 +143,7 @@ export function Home() {
                           ))}
                           {prods.length <= 1 && homePromo && (
                             <div className="col-span-1">
-                              <FeaturedPromoCard campaign={homePromo} />
+                              <FeaturedPromoCard campaign={homePromo} className={promoHeightClass} />
                             </div>
                           )}
                         </>
@@ -276,23 +282,27 @@ export function Home() {
           {/* Featured Products */}
           <section className="py-24 bg-zinc-50">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-              <div className="flex justify-between items-end mb-12">
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10 sm:mb-12">
                 <div>
                   <h2 className="text-3xl font-bold text-zinc-900 tracking-tight">Featured Footwear</h2>
                   <p className="text-zinc-500 mt-2">Latest sneakers and shoes in stock for delivery across Kenya.</p>
                 </div>
-                <Link
-                  to="/shop"
-                  className="hidden sm:flex items-center gap-2 text-orange-500 font-semibold hover:text-orange-600 transition-colors"
-                >
-                  View All
-                  <ArrowRight className="w-4 h-4" />
-                </Link>
+                <div className="flex flex-wrap items-center justify-between sm:justify-end gap-4">
+                  <ShoeLayoutSwitcher compact />
+                  <Link
+                    to="/shop"
+                    className="hidden sm:flex items-center gap-2 text-orange-500 font-semibold hover:text-orange-600 transition-colors whitespace-nowrap shrink-0"
+                  >
+                    View All
+                    <ArrowRight className="w-4 h-4" />
+                  </Link>
+                </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+              <div className={getShoeGridClassName(shoeLayout, 'home')}>
                 {(() => {
                   const displayProducts = featuredProducts.slice(0, homePromo ? 3 : 4);
+                  const promoHeightClass = shoeLayout === 'straight' ? 'min-h-[220px] sm:min-h-[240px]' : '';
                   return (
                     <>
                       {displayProducts.map((product, index) => (
@@ -305,7 +315,7 @@ export function Home() {
                               transition={{ duration: 0.5, delay: 0.15 }}
                               className="col-span-1"
                             >
-                              <FeaturedPromoCard campaign={homePromo} />
+                              <FeaturedPromoCard campaign={homePromo} className={promoHeightClass} />
                             </motion.div>
                           )}
                           <motion.div
@@ -326,7 +336,7 @@ export function Home() {
                           transition={{ duration: 0.5 }}
                           className="col-span-1"
                         >
-                          <FeaturedPromoCard campaign={homePromo} />
+                          <FeaturedPromoCard campaign={homePromo} className={promoHeightClass} />
                         </motion.div>
                       )}
                     </>
