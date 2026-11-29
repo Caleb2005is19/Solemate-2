@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, ReactNode, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, ReactNode, useEffect, useCallback, useRef } from 'react';
 import { 
   Product, 
   Order, 
@@ -15,9 +15,57 @@ import {
   PromoCampaign 
 } from '../types';
 import { db, auth } from '../firebase';
-import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc, deleteField, getDoc, query, where, Query, or, orderBy, writeBatch } from 'firebase/firestore';
+import {
+  collection,
+  onSnapshot,
+  doc,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  deleteField,
+  getDoc,
+  getDocs,
+  query,
+  where,
+  Query,
+  or,
+  orderBy,
+  limit,
+  startAfter,
+  documentId,
+  writeBatch,
+  QueryDocumentSnapshot,
+} from 'firebase/firestore';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { logSystemError, initGlobalErrorListeners } from '../services/loggingService';
+
+const PRODUCTS_PAGE_SIZE = 12;
+
+function cacheBoundedProducts(list: Product[]) {
+  try {
+    localStorage.setItem('solemate_cached_products', JSON.stringify(list.slice(0, PRODUCTS_PAGE_SIZE)));
+  } catch {}
+}
+
+function mergeProductsById(existing: Product[], incoming: Product[]): Product[] {
+  if (incoming.length === 0) return existing;
+  const incomingMap = new Map(incoming.map(p => [p.id, p]));
+  const seen = new Set<string>();
+  const next: Product[] = [];
+
+  for (const item of existing) {
+    const updated = incomingMap.get(item.id);
+    next.push(updated ?? item);
+    seen.add(item.id);
+  }
+  for (const item of incoming) {
+    if (!seen.has(item.id)) {
+      next.push(item);
+      seen.add(item.id);
+    }
+  }
+  return next;
+}
 
 // Initialize global error listener once
 if (typeof window !== 'undefined') {
@@ -88,6 +136,12 @@ function buildFirestoreUpdates(updates: Record<string, any>) {
 
 interface StoreContextType {
   products: Product[];
+  hasMoreProducts: boolean;
+  loadingMoreProducts: boolean;
+  allProductsLoaded: boolean;
+  loadMoreProducts: () => Promise<number>;
+  ensureAllProductsLoaded: () => Promise<void>;
+  fetchProductById: (id: string) => Promise<Product | null>;
   addProduct: (p: Product) => Promise<void>;
   addProductsBatch: (products: Product[]) => Promise<void>;
   deleteProductsBatch: (productIds: string[]) => Promise<void>;
@@ -150,11 +204,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const cached = localStorage.getItem('solemate_cached_products');
       if (cached) {
         const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed.slice(0, PRODUCTS_PAGE_SIZE);
       }
     } catch {}
     return [];
   });
+  const [hasMoreProducts, setHasMoreProducts] = useState(true);
+  const [loadingMoreProducts, setLoadingMoreProducts] = useState(false);
+  const [allProductsLoaded, setAllProductsLoaded] = useState(false);
+  const lastProductDocRef = useRef<QueryDocumentSnapshot | null>(null);
+  const hasMoreProductsRef = useRef(true);
+  const loadingMoreRef = useRef(false);
+  const allProductsLoadedRef = useRef(false);
+  const requestedPinnedIdsRef = useRef<Set<string>>(new Set());
+  const productsRef = useRef<Product[]>(products);
+  useEffect(() => {
+    productsRef.current = products;
+  }, [products]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [sellers, setSellers] = useState<Seller[]>(() => {
     try {
@@ -293,23 +359,62 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    const unsubProducts = onSnapshot(collection(db, 'products'), (snapshot) => {
-      const prods: Product[] = [];
-      snapshot.forEach(doc => prods.push({ id: doc.id, ...doc.data() } as Product));
-      setProducts(prods);
-      try { localStorage.setItem('solemate_cached_products', JSON.stringify(prods)); } catch {}
-      setLoading(false);
-    }, (error) => handleFirestoreError(error, OperationType.LIST, 'products'));
+    let cancelled = false;
+
+    const loadInitialProductBatch = async () => {
+      try {
+        const firstPageQuery = query(
+          collection(db, 'products'),
+          orderBy(documentId()),
+          limit(PRODUCTS_PAGE_SIZE)
+        );
+        const snapshot = await getDocs(firstPageQuery);
+        if (cancelled) return;
+
+        const batch: Product[] = [];
+        snapshot.forEach(docSnap => {
+          batch.push({ id: docSnap.id, ...docSnap.data() } as Product);
+        });
+
+        const lastDoc = snapshot.docs[snapshot.docs.length - 1] ?? null;
+        lastProductDocRef.current = lastDoc;
+
+        const moreAvailable = snapshot.docs.length === PRODUCTS_PAGE_SIZE;
+        hasMoreProductsRef.current = moreAvailable;
+        setHasMoreProducts(moreAvailable);
+        if (!moreAvailable) {
+          allProductsLoadedRef.current = true;
+          setAllProductsLoaded(true);
+        }
+
+        // Preserve any pinned/individually fetched products already resolved while refreshing first page
+        setProducts(prev => {
+          const batchIds = new Set(batch.map(p => p.id));
+          const extraPinned = prev.filter(p => !batchIds.has(p.id) && requestedPinnedIdsRef.current.has(p.id));
+          const merged = [...batch, ...extraPinned];
+          cacheBoundedProducts(merged);
+          return merged;
+        });
+      } catch (error) {
+        if (!cancelled) {
+          handleFirestoreError(error, OperationType.LIST, 'products');
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    };
+
+    void loadInitialProductBatch();
 
     const unsubSellers = onSnapshot(collection(db, 'sellers'), (snapshot) => {
       const slrs: Seller[] = [];
       snapshot.forEach(doc => slrs.push({ id: doc.id, ...doc.data() } as Seller));
       setSellers(slrs);
       try { localStorage.setItem('solemate_cached_sellers', JSON.stringify(slrs)); } catch {}
-      setLoading(false);
     }, (error) => {
       handleFirestoreError(error, OperationType.LIST, 'sellers');
-      setLoading(false);
     });
 
     const unsubSite = onSnapshot(doc(db, 'settings', 'site'), (snapshot) => {
@@ -385,7 +490,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     });
 
     return () => {
-      unsubProducts();
+      cancelled = true;
       unsubSellers();
       unsubSite();
       unsubTheme();
@@ -395,6 +500,165 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       unsubHomepage();
       unsubPromos();
     };
+  }, []);
+
+  // Targeted fetch for admin-pinned featuredProductIds not yet in loaded page
+  useEffect(() => {
+    const pinnedIds = siteSettings?.featuredProductIds;
+    if (!pinnedIds || pinnedIds.length === 0) return;
+
+    const loadedIds = new Set(productsRef.current.map(p => p.id));
+    const missingIds = pinnedIds.filter(id => !loadedIds.has(id) && !requestedPinnedIdsRef.current.has(id));
+    if (missingIds.length === 0) return;
+
+    missingIds.forEach(id => requestedPinnedIdsRef.current.add(id));
+
+    let cancelled = false;
+    const fetchMissingPinned = async () => {
+      try {
+        const fetched: Product[] = [];
+        for (let i = 0; i < missingIds.length; i += 10) {
+          const chunk = missingIds.slice(i, i + 10);
+          const q = query(collection(db, 'products'), where(documentId(), 'in', chunk));
+          const snap = await getDocs(q);
+          snap.forEach(docSnap => {
+            fetched.push({ id: docSnap.id, ...docSnap.data() } as Product);
+          });
+        }
+        if (!cancelled && fetched.length > 0) {
+          setProducts(prev => {
+            const merged = mergeProductsById(prev, fetched);
+            cacheBoundedProducts(merged);
+            return merged;
+          });
+        }
+      } catch (error) {
+        console.warn('Could not fetch pinned landing products:', error);
+      }
+    };
+
+    void fetchMissingPinned();
+    return () => {
+      cancelled = true;
+    };
+  }, [siteSettings?.featuredProductIds]);
+
+  const loadMoreProducts = useCallback(async (): Promise<number> => {
+    if (loadingMoreRef.current || !hasMoreProductsRef.current) return 0;
+
+    loadingMoreRef.current = true;
+    setLoadingMoreProducts(true);
+    try {
+      const q = lastProductDocRef.current
+        ? query(
+            collection(db, 'products'),
+            orderBy(documentId()),
+            startAfter(lastProductDocRef.current),
+            limit(PRODUCTS_PAGE_SIZE)
+          )
+        : query(
+            collection(db, 'products'),
+            orderBy(documentId()),
+            limit(PRODUCTS_PAGE_SIZE)
+          );
+
+      const snapshot = await getDocs(q);
+      const batch: Product[] = [];
+      snapshot.forEach(docSnap => {
+        batch.push({ id: docSnap.id, ...docSnap.data() } as Product);
+      });
+
+      if (snapshot.docs.length > 0) {
+        lastProductDocRef.current = snapshot.docs[snapshot.docs.length - 1];
+      }
+
+      const moreAvailable = snapshot.docs.length === PRODUCTS_PAGE_SIZE;
+      hasMoreProductsRef.current = moreAvailable;
+      setHasMoreProducts(moreAvailable);
+      if (!moreAvailable) {
+        allProductsLoadedRef.current = true;
+        setAllProductsLoaded(true);
+      }
+
+      if (batch.length > 0) {
+        setProducts(prev => mergeProductsById(prev, batch));
+      }
+      return batch.length;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, 'products_page');
+      return 0;
+    } finally {
+      loadingMoreRef.current = false;
+      setLoadingMoreProducts(false);
+    }
+  }, []);
+
+  const ensureAllProductsLoaded = useCallback(async (): Promise<void> => {
+    if (allProductsLoadedRef.current || !hasMoreProductsRef.current) return;
+    if (loadingMoreRef.current) return;
+
+    loadingMoreRef.current = true;
+    setLoadingMoreProducts(true);
+    try {
+      const accumulated: Product[] = [];
+      let cursor = lastProductDocRef.current;
+      let more: boolean = hasMoreProductsRef.current;
+
+      while (more) {
+        const q = cursor
+          ? query(
+              collection(db, 'products'),
+              orderBy(documentId()),
+              startAfter(cursor),
+              limit(50)
+            )
+          : query(
+              collection(db, 'products'),
+              orderBy(documentId()),
+              limit(50)
+            );
+        const snap = await getDocs(q);
+        snap.forEach(docSnap => {
+          accumulated.push({ id: docSnap.id, ...docSnap.data() } as Product);
+        });
+        if (snap.docs.length > 0) {
+          cursor = snap.docs[snap.docs.length - 1];
+          lastProductDocRef.current = cursor;
+        }
+        more = snap.docs.length === 50;
+      }
+
+      hasMoreProductsRef.current = false;
+      setHasMoreProducts(false);
+      allProductsLoadedRef.current = true;
+      setAllProductsLoaded(true);
+
+      if (accumulated.length > 0) {
+        setProducts(prev => mergeProductsById(prev, accumulated));
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, 'products_all');
+    } finally {
+      loadingMoreRef.current = false;
+      setLoadingMoreProducts(false);
+    }
+  }, []);
+
+  const fetchProductById = useCallback(async (id: string): Promise<Product | null> => {
+    const existing = productsRef.current.find(p => p.id === id);
+    if (existing) return existing;
+
+    try {
+      const snap = await getDoc(doc(db, 'products', id));
+      if (!snap.exists()) return null;
+      const fetched = { id: snap.id, ...snap.data() } as Product;
+      requestedPinnedIdsRef.current.add(fetched.id);
+      setProducts(prev => mergeProductsById(prev, [fetched]));
+      return fetched;
+    } catch (error) {
+      console.warn(`Failed to fetch product ${id}:`, error);
+      return null;
+    }
   }, []);
 
   useEffect(() => {
@@ -634,8 +898,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const addProduct = useCallback(async (p: Product) => {
+    const clean = stripUndefined(p) as Product;
     try {
-      await setDoc(doc(db, 'products', p.id), stripUndefined(p));
+      await setDoc(doc(db, 'products', p.id), clean);
+      setProducts(prev => {
+        const next = [clean, ...prev.filter(item => item.id !== clean.id)];
+        cacheBoundedProducts(next);
+        return next;
+      });
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, `products/${p.id}`);
     }
@@ -652,6 +922,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         });
         await batch.commit();
       }
+      setProducts(prev => {
+        const next = mergeProductsById(newProds, prev);
+        cacheBoundedProducts(next);
+        return next;
+      });
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, 'products_batch');
     }
@@ -668,6 +943,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         });
         await batch.commit();
       }
+      const idSet = new Set(productIds);
+      setProducts(prev => {
+        const next = prev.filter(p => !idSet.has(p.id));
+        cacheBoundedProducts(next);
+        return next;
+      });
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, 'products_batch_delete');
     }
@@ -684,14 +965,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         });
         await batch.commit();
       }
+      const changeMap = new Map(updates.map(u => [u.id, stripUndefined(u.changes)]));
+      setProducts(prev => {
+        const next = prev.map(p => (changeMap.has(p.id) ? { ...p, ...changeMap.get(p.id) } : p));
+        cacheBoundedProducts(next);
+        return next;
+      });
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, 'products_batch_update');
     }
   }, []);
   
   const updateProduct = useCallback(async (id: string, updates: Partial<Product>) => {
+    const clean = stripUndefined(updates);
     try {
-      await updateDoc(doc(db, 'products', id), stripUndefined(updates));
+      await updateDoc(doc(db, 'products', id), clean);
+      setProducts(prev => {
+        const next = prev.map(p => (p.id === id ? { ...p, ...clean } : p));
+        cacheBoundedProducts(next);
+        return next;
+      });
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `products/${id}`);
     }
@@ -700,6 +993,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const deleteProduct = useCallback(async (id: string) => {
     try {
       await deleteDoc(doc(db, 'products', id));
+      setProducts(prev => {
+        const next = prev.filter(p => p.id !== id);
+        cacheBoundedProducts(next);
+        return next;
+      });
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, `products/${id}`);
     }
@@ -813,7 +1111,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   return (
     <StoreContext.Provider value={{ 
-      products, addProduct, addProductsBatch, deleteProductsBatch, updateProductsBatch, updateProduct, deleteProduct, 
+      products,
+      hasMoreProducts,
+      loadingMoreProducts,
+      allProductsLoaded,
+      loadMoreProducts,
+      ensureAllProductsLoaded,
+      fetchProductById,
+      addProduct, addProductsBatch, deleteProductsBatch, updateProductsBatch, updateProduct, deleteProduct, 
       orders, addOrder, updateOrderStatus,
       sellers, addSeller, updateSeller, deleteSeller,
       currentUser, userProfile, updateUserProfile, isAdmin, authResolved, currentSellerId,

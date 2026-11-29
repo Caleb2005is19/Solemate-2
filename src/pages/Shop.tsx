@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useStore } from '../context/StoreContext';
 import { ProductCard } from '../components/ProductCard';
-import { SlidersHorizontal, X, ShoppingBag, Heart, ChevronRight, ChevronLeft } from 'lucide-react';
+import { SlidersHorizontal, X, ShoppingBag, Heart, ChevronRight, ChevronLeft, Loader2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useCart } from '../context/CartContext';
 import { SEO } from '../components/SEO';
@@ -12,7 +12,9 @@ import { RecentlyViewed } from '../components/RecentlyViewed';
 import { ImageZoom } from '../components/ImageZoom';
 import { FeaturedPromoCard } from '../components/FeaturedPromoCard';
 import { ShoeLayoutSwitcher, getShoeGridClassName } from '../components/ShoeLayoutSwitcher';
+import { ProductCardSkeleton, TopLoadingBar } from '../components/ProductCardSkeleton';
 import { isPromoActiveNow } from '../utils/promoHelpers';
+import { getOrderedFeaturedProducts } from '../utils/productOrder';
 import {
   PRIMARY_COLLECTION_LINKS,
   buildCanonicalUrl,
@@ -22,11 +24,35 @@ import {
 } from '../utils/seoConfig';
 
 export function Shop() {
-  const { products, promoCampaigns } = useStore();
+  const {
+    products,
+    promoCampaigns,
+    siteSettings,
+    loading,
+    hasMoreProducts,
+    loadingMoreProducts,
+    loadMoreProducts,
+    ensureAllProductsLoaded,
+  } = useStore();
   const { collectionSlug } = useParams<{ collectionSlug?: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const { searchQuery, setSearchQuery, wishlistItems, addToCart, toggleWishlist, isInWishlist, shoeLayout } = useCart();
+
+  const routeState = location.state as { jumiaTransition?: boolean } | null;
+  const [isJumiaShimmeryEnter, setIsJumiaShimmeryEnter] = useState<boolean>(
+    Boolean(routeState?.jumiaTransition)
+  );
+
+  useEffect(() => {
+    if (!routeState?.jumiaTransition) return;
+    setIsJumiaShimmeryEnter(true);
+    const timer = window.setTimeout(() => {
+      setIsJumiaShimmeryEnter(false);
+    }, 550);
+    return () => window.clearTimeout(timer);
+  }, [routeState?.jumiaTransition]);
 
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
   const [selectedSize, setSelectedSize] = useState<number | null>(null);
@@ -79,6 +105,24 @@ export function Shop() {
     }
   }, [queryParam]);
 
+  const hasActiveFilterOrSearch = Boolean(
+    searchQuery.trim() ||
+    selectedCategory !== 'All' ||
+    selectedGender !== 'All' ||
+    selectedColor !== 'All' ||
+    selectedBrand !== 'All' ||
+    showOnlySale ||
+    maxPrice < 50000 ||
+    sortBy !== 'Newest'
+  );
+
+  // Only load remaining pages on demand if user actively searches or applies a filter
+  useEffect(() => {
+    if (hasActiveFilterOrSearch && hasMoreProducts && !showWishlist) {
+      void ensureAllProductsLoaded();
+    }
+  }, [hasActiveFilterOrSearch, hasMoreProducts, showWishlist, ensureAllProductsLoaded]);
+
   // Build dynamic crawlable collection links (primary collections + any extra categories from Firestore)
   const collectionLinks = useMemo(() => {
     const knownSlugs = new Set(PRIMARY_COLLECTION_LINKS.map((l) => l.slug));
@@ -96,7 +140,12 @@ export function Shop() {
   const colors = ['All', ...Array.from(new Set(products.map(p => p.color))).filter(Boolean)];
   const brands = ['All', ...Array.from(new Set(products.map(p => p.brand))).filter(Boolean)];
 
-  let filteredProducts = showWishlist ? wishlistItems : products;
+  const orderedProducts = useMemo(
+    () => getOrderedFeaturedProducts(products, siteSettings?.featuredProductIds),
+    [products, siteSettings?.featuredProductIds]
+  );
+
+  let filteredProducts = showWishlist ? wishlistItems : orderedProducts;
 
   if (searchQuery) {
     const q = searchQuery.toLowerCase();
@@ -433,8 +482,20 @@ export function Shop() {
           </div>
         )}
 
+        <TopLoadingBar active={isJumiaShimmeryEnter || loading || loadingMoreProducts} />
+
         {/* Product Grid */}
-        {(() => {
+        {isJumiaShimmeryEnter || (loading && products.length === 0) ? (
+          <div
+            role="status"
+            aria-label="Loading footwear catalog"
+            className={getShoeGridClassName(shoeLayout, 'shop')}
+          >
+            {Array.from({ length: shoeLayout === 'straight' ? 4 : 8 }).map((_, idx) => (
+              <ProductCardSkeleton key={idx} />
+            ))}
+          </div>
+        ) : (() => {
           const activeShopPromos = promoCampaigns.filter((p) => {
             if (!isPromoActiveNow(p)) return false;
             if (p.placement !== 'all' && p.placement !== 'shop-grid') return false;
@@ -444,53 +505,83 @@ export function Shop() {
           const promoHeightClass = shoeLayout === 'straight' ? 'min-h-[220px] sm:min-h-[240px]' : '';
 
           return (
-            <div className={getShoeGridClassName(shoeLayout, 'shop')}>
-              {filteredProducts.map((product, index) => (
-                <React.Fragment key={product.id}>
-                  {index === 2 && activeShopPromos[0] && (
-                    <motion.div
-                      initial={{ opacity: 0, y: 20 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.4 }}
-                      className="col-span-1"
-                    >
-                      <FeaturedPromoCard campaign={activeShopPromos[0]} className={promoHeightClass} />
-                    </motion.div>
-                  )}
+            <>
+              <div className={getShoeGridClassName(shoeLayout, 'shop')}>
+                {filteredProducts.map((product, index) => (
+                  <React.Fragment key={product.id}>
+                    {index === 2 && activeShopPromos[0] && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 20 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.4 }}
+                        className="col-span-1"
+                      >
+                        <FeaturedPromoCard campaign={activeShopPromos[0]} className={promoHeightClass} />
+                      </motion.div>
+                    )}
 
-                  {index === 6 && activeShopPromos[1] && (
-                    <motion.div
-                      initial={{ opacity: 0, y: 20 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.4 }}
-                      className="col-span-1"
-                    >
-                      <FeaturedPromoCard campaign={activeShopPromos[1]} className={promoHeightClass} />
-                    </motion.div>
-                  )}
+                    {index === 6 && activeShopPromos[1] && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 20 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.4 }}
+                        className="col-span-1"
+                      >
+                        <FeaturedPromoCard campaign={activeShopPromos[1]} className={promoHeightClass} />
+                      </motion.div>
+                    )}
 
-                  <motion.div
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.4, delay: index * 0.05 }}
+                    <motion.div
+                      initial={{ opacity: 0, y: 16 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.35, delay: Math.min(index, 10) * 0.03 }}
+                    >
+                      <ProductCard
+                        product={product}
+                        onQuickView={(p) => {
+                          setQuickViewProduct(p);
+                          setSelectedSize(null);
+                          setQuickViewColor(p.color || null);
+                          setActiveImageIndex(0);
+                        }}
+                      />
+                    </motion.div>
+                  </React.Fragment>
+                ))}
+
+                {loadingMoreProducts &&
+                  Array.from({ length: shoeLayout === 'straight' ? 2 : 4 }).map((_, idx) => (
+                    <ProductCardSkeleton key={`more-skeleton-${idx}`} />
+                  ))}
+              </div>
+
+              {!showWishlist && hasMoreProducts && (
+                <div className="mt-12 flex flex-col items-center gap-3">
+                  <p className="text-xs font-medium text-zinc-500 tabular-nums">
+                    Showing {filteredProducts.length} shoes loaded from catalog
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void loadMoreProducts()}
+                    disabled={loadingMoreProducts}
+                    className="inline-flex items-center gap-2.5 px-8 py-3.5 rounded-full bg-zinc-900 hover:bg-orange-500 text-white text-sm font-bold transition-all shadow-md active:scale-95 disabled:opacity-60 cursor-pointer"
                   >
-                    <ProductCard
-                      product={product}
-                      onQuickView={(p) => {
-                        setQuickViewProduct(p);
-                        setSelectedSize(null);
-                        setQuickViewColor(p.color || null);
-                        setActiveImageIndex(0);
-                      }}
-                    />
-                  </motion.div>
-                </React.Fragment>
-              ))}
-            </div>
+                    {loadingMoreProducts ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Loading Next Batch...</span>
+                      </>
+                    ) : (
+                      <span>Load More Footwear</span>
+                    )}
+                  </button>
+                </div>
+              )}
+            </>
           );
         })()}
 
-        {filteredProducts.length === 0 && (
+        {!isJumiaShimmeryEnter && !loading && !loadingMoreProducts && filteredProducts.length === 0 && (
           <div className="text-center py-24 bg-white rounded-3xl border border-zinc-100 mt-8">
             <h2 className="text-xl font-bold text-zinc-900 mb-2">No products found</h2>
             <p className="text-zinc-500">Try adjusting your filters or search query.</p>

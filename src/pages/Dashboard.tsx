@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useParams, Navigate } from 'react-router-dom';
 import { useStore } from '../context/StoreContext';
 import { LayoutDashboard, Package, ShoppingCart, ShoppingBag, Plus, Edit, Trash, Check, X, Users, Link as LinkIcon, LogOut, Upload, TrendingUp, Image as ImageIcon, DollarSign, Tag, Info, Box, Printer, Globe, Palette, ToggleLeft, FileText, Bell, Inbox, Settings, FileSpreadsheet, Ticket, Terminal, PhoneCall, Megaphone, Store, MessageCircle, ExternalLink, Sparkles, SlidersHorizontal, Star, Split, ShieldCheck, RefreshCw, Layers } from 'lucide-react';
@@ -35,7 +35,10 @@ import { GroundedAiReviewModal, GroundedAiDetectionResult } from '../components/
 import { BackgroundJobsPanel } from '../components/admin/BackgroundJobsPanel';
 import { BatchProgressBanner } from '../components/admin/BatchProgressBanner';
 import { SEO } from '../components/SEO';
+import { ListOrdered } from 'lucide-react';
 import { CatalogBatchJob } from '../services/types';
+import { LandingShoeOrderPanel } from '../components/admin/LandingShoeOrderPanel';
+import { pinProductFirst, removeFeaturedProduct, sanitizeFeaturedIds } from '../utils/productOrder';
 
 export function Dashboard({ role }: { role: 'admin' | 'seller' }) {
   const { sellerId } = useParams<{ sellerId: string }>();
@@ -57,7 +60,10 @@ export function Dashboard({ role }: { role: 'admin' | 'seller' }) {
     unreadOrdersCount, 
     markOrdersAsRead, 
     loading,
+    hasMoreProducts,
+    ensureAllProductsLoaded,
     siteSettings,
+    updateSiteSettings,
     announcements,
     contactMessages,
     setIsAuthModalOpen
@@ -68,7 +74,7 @@ export function Dashboard({ role }: { role: 'admin' | 'seller' }) {
 
   const [activeTab, setActiveTab] = useState<
     'overview' | 'products' | 'inventory' | 'orders' | 'sellers' | 'sales-reports' |
-    'contact-details' | 'site-settings' | 'theme-settings' | 'feature-toggles' | 'content' | 'announcements' | 'messages' | 'homepage-builder' | 'google-sheets' | 'coupons' | 'logs' | 'promo-campaigns' | 'packaging'
+    'contact-details' | 'site-settings' | 'theme-settings' | 'feature-toggles' | 'content' | 'announcements' | 'messages' | 'homepage-builder' | 'landing-order' | 'google-sheets' | 'coupons' | 'logs' | 'promo-campaigns' | 'packaging'
   >('overview');
   const [selectedSellerForReport, setSelectedSellerForReport] = useState<string | 'all'>('all');
   const [isAddingProduct, setIsAddingProduct] = useState(false);
@@ -104,6 +110,12 @@ export function Dashboard({ role }: { role: 'admin' | 'seller' }) {
   });
 
   const [newColor, setNewColor] = useState({ name: '', hex: '#000000' });
+
+  useEffect(() => {
+    if ((isAdmin || currentSellerId) && hasMoreProducts) {
+      void ensureAllProductsLoaded();
+    }
+  }, [isAdmin, currentSellerId, hasMoreProducts, ensureAllProductsLoaded]);
 
   if (loading) {
     return (
@@ -653,6 +665,19 @@ export function Dashboard({ role }: { role: 'admin' | 'seller' }) {
                 <LayoutDashboard className="w-5 h-5" /> Homepage Builder
               </button>
               <button
+                onClick={() => setActiveTab('landing-order')}
+                className={`w-full flex items-center justify-between px-4 py-3 rounded-xl transition-colors ${activeTab === 'landing-order' ? 'bg-orange-500 text-white shadow-lg shadow-orange-500/20' : 'text-zinc-400 hover:bg-zinc-800 hover:text-white'}`}
+              >
+                <span className="flex items-center gap-3">
+                  <ListOrdered className="w-5 h-5" /> Landing Shoe Order
+                </span>
+                {sanitizeFeaturedIds(allProducts, siteSettings?.featuredProductIds).length > 0 && (
+                  <span className={`text-[10px] font-black px-1.5 py-0.5 rounded-md tabular-nums ${activeTab === 'landing-order' ? 'bg-white/20 text-white' : 'bg-orange-500/20 text-orange-400'}`}>
+                    {sanitizeFeaturedIds(allProducts, siteSettings?.featuredProductIds).length}
+                  </span>
+                )}
+              </button>
+              <button
                 onClick={() => setActiveTab('announcements')}
                 className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-colors ${activeTab === 'announcements' ? 'bg-orange-500 text-white' : 'text-zinc-400 hover:bg-zinc-800 hover:text-white'}`}
               >
@@ -742,6 +767,14 @@ export function Dashboard({ role }: { role: 'admin' | 'seller' }) {
               <div className="flex flex-wrap items-center gap-3">
                 {role === 'admin' && (
                   <>
+                    <button
+                      onClick={() => setActiveTab('landing-order')}
+                      className="flex items-center gap-2 bg-orange-50 border border-orange-200 hover:border-orange-400 text-orange-700 px-4 py-3 rounded-2xl font-bold transition-all shadow-xs active:scale-95 cursor-pointer text-sm"
+                      title="Choose which shoes appear first on the landing page"
+                    >
+                      <ListOrdered className="w-4 h-4 text-orange-500" />
+                      <span>Landing Shoe Order</span>
+                    </button>
                     <button
                       onClick={() => setIsManualAssignerOpen(true)}
                       className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-3 rounded-2xl font-bold transition-all shadow-md shadow-emerald-600/20 active:scale-95 cursor-pointer text-sm"
@@ -1380,7 +1413,46 @@ export function Dashboard({ role }: { role: 'admin' | 'seller' }) {
                             </span>
                           </td>
                           <td className="p-6 text-right">
-                            <div className="flex justify-end gap-2">
+                            <div className="flex justify-end items-center gap-2">
+                              {role === 'admin' && (() => {
+                                const currentPinned = sanitizeFeaturedIds(allProducts, siteSettings?.featuredProductIds);
+                                const pinPos = currentPinned.indexOf(p.id);
+                                const isFirst = pinPos === 0;
+                                return (
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      const nextIds = isFirst
+                                        ? removeFeaturedProduct(currentPinned, p.id)
+                                        : pinProductFirst(currentPinned, p.id);
+                                      await updateSiteSettings({ featuredProductIds: nextIds });
+                                      setSuccess(
+                                        isFirst
+                                          ? `Unpinned "${p.name}" from #1 landing slot`
+                                          : `Pinned "${p.name}" to appear first (#1) on landing page`
+                                      );
+                                      setTimeout(() => setSuccess(null), 3000);
+                                    }}
+                                    className={`inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                                      isFirst
+                                        ? 'bg-orange-500 text-white shadow-xs'
+                                        : pinPos > 0
+                                        ? 'bg-orange-100 text-orange-700 hover:bg-orange-200'
+                                        : 'text-zinc-400 hover:text-orange-600 hover:bg-orange-50'
+                                    }`}
+                                    title={
+                                      isFirst
+                                        ? 'Currently #1 on landing page (click to unpin)'
+                                        : pinPos > 0
+                                        ? `Currently #${pinPos + 1} on landing page (click to move to #1)`
+                                        : 'Show first (#1) on landing page'
+                                    }
+                                  >
+                                    <Star className={`w-4 h-4 ${pinPos !== -1 ? 'fill-current' : ''}`} />
+                                    {pinPos !== -1 && <span className="tabular-nums">#{pinPos + 1}</span>}
+                                  </button>
+                                );
+                              })()}
                               <button 
                                 onClick={() => openEdit(p)} 
                                 className="p-3 text-zinc-400 hover:text-orange-500 hover:bg-orange-50 rounded-xl transition-all"
@@ -1735,6 +1807,17 @@ export function Dashboard({ role }: { role: 'admin' | 'seller' }) {
         {activeTab === 'announcements' && role === 'admin' && <MarketingTab />}
         {activeTab === 'messages' && role === 'admin' && <MessagesTab />}
         {activeTab === 'homepage-builder' && role === 'admin' && <HomepageBuilderTab />}
+        {activeTab === 'landing-order' && role === 'admin' && (
+          <div className="space-y-6">
+            <div>
+              <h1 className="text-3xl font-black text-zinc-900 tracking-tight">Landing Shoe Order</h1>
+              <p className="text-sm text-zinc-500 font-medium mt-1">
+                Pin and reorder which footwear appears first when shoppers visit the homepage.
+              </p>
+            </div>
+            <LandingShoeOrderPanel />
+          </div>
+        )}
         {activeTab === 'logs' && role === 'admin' && <LogsTab />}
 
         {invoiceModalOrder && (

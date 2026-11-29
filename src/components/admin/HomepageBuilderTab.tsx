@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { HomepageSection } from '../../types';
 import { motion, AnimatePresence } from 'motion/react';
+import { LandingShoeOrderPanel } from './LandingShoeOrderPanel';
 
 export function HomepageBuilderTab() {
   const { homepageSections, addHomepageSection, updateHomepageSection, deleteHomepageSection, reorderHomepageSections } = useStore();
@@ -77,6 +78,8 @@ export function HomepageBuilderTab() {
           <Plus className="w-5 h-5" /> Add Section
         </button>
       </div>
+
+      <LandingShoeOrderPanel />
 
       <div className="space-y-4">
         <AnimatePresence mode="popLayout">

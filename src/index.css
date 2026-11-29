@@ -4,6 +4,27 @@
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
 }
 
+@keyframes jumia-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes jumia-topbar {
+  0% {
+    transform: translateX(-60%) scaleX(0.35);
+  }
+  50% {
+    transform: translateX(20%) scaleX(0.6);
+  }
+  100% {
+    transform: translateX(110%) scaleX(0.35);
+  }
+}
+
 /* Custom Utilities */
 @layer utilities {
   .hide-scrollbar::-webkit-scrollbar {
@@ -12,5 +33,26 @@
   .hide-scrollbar {
     -ms-overflow-style: none;
     scrollbar-width: none;
+  }
+  .jumia-shimmer {
+    position: relative;
+    overflow: hidden;
+    background-color: #eceef2;
+  }
+  .jumia-shimmer::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0) 0%,
+      rgba(255, 255, 255, 0.72) 50%,
+      rgba(255, 255, 255, 0) 100%
+    );
+    animation: jumia-shimmer 1.25s infinite ease-in-out;
+  }
+  .jumia-topbar-fill {
+    animation: jumia-topbar 1.05s infinite ease-in-out;
+    transform-origin: left center;
   }
 }

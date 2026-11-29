@@ -148,7 +148,8 @@
         "currency": { "type": "string" },
         "deliveryFee": { "type": "number" },
         "taxPercentage": { "type": "number" },
-        "openingHours": { "type": "string" }
+        "openingHours": { "type": "string" },
+        "featuredProductIds": { "type": "array", "items": { "type": "string" } }
       }
     },
     "ThemeSettings": {

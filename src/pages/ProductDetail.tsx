@@ -144,10 +144,27 @@ const getStyleAdvice = (product: Product) => {
 export function ProductDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { products, currentUser, featureToggles, siteSettings } = useStore();
+  const { products, fetchProductById, currentUser, featureToggles, siteSettings } = useStore();
   const { addToCart, toggleWishlist, isInWishlist, addToRecentlyViewed, shoeLayout } = useCart();
   
   const product = products.find(p => p.id === id);
+  const [fetchingProduct, setFetchingProduct] = useState(false);
+
+  React.useEffect(() => {
+    if (!id || product) {
+      setFetchingProduct(false);
+      return;
+    }
+    let cancelled = false;
+    setFetchingProduct(true);
+    void fetchProductById(id).finally(() => {
+      if (!cancelled) setFetchingProduct(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, product, fetchProductById]);
+
   const [selectedSize, setSelectedSize] = useState<number | null>(null);
   const [selectedColor, setSelectedColor] = useState<string | null>(product?.color || null);
   const [activeImage, setActiveImage] = useState<string>(product?.image || '');
@@ -226,6 +243,27 @@ export function ProductDetail() {
       checkPurchase();
     }
   }, [id, product, addToRecentlyViewed, currentUser]);
+
+  if (!product && fetchingProduct) {
+    return (
+      <div className="min-h-screen bg-zinc-50 py-12">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-2 gap-12">
+          <div className="aspect-square rounded-3xl jumia-shimmer" />
+          <div className="space-y-5 py-4">
+            <div className="h-4 w-24 rounded-md jumia-shimmer" />
+            <div className="h-9 w-3/4 rounded-xl jumia-shimmer" />
+            <div className="h-7 w-40 rounded-lg jumia-shimmer" />
+            <div className="h-24 w-full rounded-2xl jumia-shimmer" />
+            <div className="grid grid-cols-4 gap-3 pt-4">
+              {Array.from({ length: 8 }).map((_, idx) => (
+                <div key={idx} className="h-12 rounded-xl jumia-shimmer" />
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (!product) {
     return (

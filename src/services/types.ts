@@ -131,6 +131,8 @@ export interface SiteSettings {
   whatsappOrderAlerts?: boolean;
   whatsappStockAlerts?: boolean;
   whatsappNewProductAlerts?: boolean;
+  // Landing page prioritized footwear IDs (in display order)
+  featuredProductIds?: string[];
 }
 
 export interface ThemeSettings {

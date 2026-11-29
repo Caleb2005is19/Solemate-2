@@ -1,6 +1,6 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowRight, ShieldCheck, Truck, Ruler } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowRight, ShieldCheck, Truck, Ruler, Loader2 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { useCart } from '../context/CartContext';
 import { ProductCard } from '../components/ProductCard';
@@ -9,14 +9,42 @@ import { motion } from 'motion/react';
 import { SEO } from '../components/SEO';
 import { ImageWithSkeleton } from '../components/ImageWithSkeleton';
 import { FeaturedPromoCard } from '../components/FeaturedPromoCard';
+import { ProductCardSkeleton, TopLoadingBar } from '../components/ProductCardSkeleton';
 import { CANONICAL_ORIGIN, buildCanonicalUrl } from '../utils/seoConfig';
 import { isPromoActiveNow } from '../utils/promoHelpers';
+import { getOrderedFeaturedProducts } from '../utils/productOrder';
 
 export function Home() {
-  const { products, homepageSections, siteSettings, promoCampaigns } = useStore();
+  const { products, homepageSections, siteSettings, promoCampaigns, loading } = useStore();
   const { shoeLayout } = useCart();
+  const navigate = useNavigate();
+  const [isLoadingViewAll, setIsLoadingViewAll] = useState(false);
+  const viewAllTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (viewAllTimerRef.current !== null) {
+        window.clearTimeout(viewAllTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleViewAllClick = (targetPath = '/shop') => {
+    if (isLoadingViewAll) return;
+    setIsLoadingViewAll(true);
+    // Warm up the lazy Shop route chunk and hand off to Jumia-style skeleton grid on Shop
+    void import('./Shop');
+    viewAllTimerRef.current = window.setTimeout(() => {
+      navigate(targetPath, { state: { jumiaTransition: true } });
+    }, 180);
+  };
+
   const homePromo = promoCampaigns.find(c => isPromoActiveNow(c) && (c.placement === 'homepage-grid' || c.placement === 'all'));
-  const featuredProducts = products.slice(0, 4);
+  const orderedProducts = useMemo(
+    () => getOrderedFeaturedProducts(products, siteSettings?.featuredProductIds),
+    [products, siteSettings?.featuredProductIds]
+  );
+  const featuredProducts = orderedProducts.slice(0, 4);
 
   const activeSections = homepageSections.filter(s => s.active);
 
@@ -57,6 +85,7 @@ export function Home() {
 
   return (
     <div className="flex flex-col min-h-screen">
+      <TopLoadingBar active={isLoadingViewAll || loading} />
       <SEO
         rawTitle={siteSettings?.seo?.title || 'Solemate Kenya | Shop Sneakers & Footwear Online'}
         description={
@@ -121,13 +150,37 @@ export function Home() {
                       <h2 className="text-3xl font-bold text-zinc-900 tracking-tight">{section.title}</h2>
                       <p className="text-zinc-500 mt-2">{section.subtitle}</p>
                     </div>
-                    <ShoeLayoutSwitcher compact />
+                    <div className="flex flex-wrap items-center justify-between sm:justify-end gap-4">
+                      <ShoeLayoutSwitcher compact />
+                      <button
+                        type="button"
+                        onClick={() => handleViewAllClick(section.link || '/shop')}
+                        disabled={isLoadingViewAll}
+                        className="inline-flex items-center gap-2 text-orange-500 font-semibold hover:text-orange-600 transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-70"
+                      >
+                        {isLoadingViewAll ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            <span>Loading...</span>
+                          </>
+                        ) : (
+                          <>
+                            <span>View All</span>
+                            <ArrowRight className="w-4 h-4" />
+                          </>
+                        )}
+                      </button>
+                    </div>
                   </div>
                   <div className={getShoeGridClassName(shoeLayout, 'home')}>
-                    {(() => {
+                    {loading && products.length === 0 ? (
+                      Array.from({ length: 4 }).map((_, idx) => (
+                        <ProductCardSkeleton key={idx} />
+                      ))
+                    ) : (() => {
                       const prods = (section.config?.category
-                        ? products.filter(p => p.category === section.config?.category)
-                        : products).slice(0, homePromo ? 3 : (section.config?.limit || 4));
+                        ? orderedProducts.filter(p => p.category === section.config?.category)
+                        : orderedProducts).slice(0, homePromo ? 3 : (section.config?.limit || 4));
                       const promoHeightClass = shoeLayout === 'straight' ? 'min-h-[220px] sm:min-h-[240px]' : '';
                       return (
                         <>
@@ -289,18 +342,33 @@ export function Home() {
                 </div>
                 <div className="flex flex-wrap items-center justify-between sm:justify-end gap-4">
                   <ShoeLayoutSwitcher compact />
-                  <Link
-                    to="/shop"
-                    className="hidden sm:flex items-center gap-2 text-orange-500 font-semibold hover:text-orange-600 transition-colors whitespace-nowrap shrink-0"
+                  <button
+                    type="button"
+                    onClick={() => handleViewAllClick('/shop')}
+                    disabled={isLoadingViewAll}
+                    className="hidden sm:inline-flex items-center gap-2 text-orange-500 font-semibold hover:text-orange-600 transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-70"
                   >
-                    View All
-                    <ArrowRight className="w-4 h-4" />
-                  </Link>
+                    {isLoadingViewAll ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Loading Footwear...</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>View All</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </>
+                    )}
+                  </button>
                 </div>
               </div>
 
               <div className={getShoeGridClassName(shoeLayout, 'home')}>
-                {(() => {
+                {loading && products.length === 0 ? (
+                  Array.from({ length: 4 }).map((_, idx) => (
+                    <ProductCardSkeleton key={idx} />
+                  ))
+                ) : (() => {
                   const displayProducts = featuredProducts.slice(0, homePromo ? 3 : 4);
                   const promoHeightClass = shoeLayout === 'straight' ? 'min-h-[220px] sm:min-h-[240px]' : '';
                   return (
@@ -345,13 +413,24 @@ export function Home() {
               </div>
 
               <div className="mt-12 text-center sm:hidden">
-                <Link
-                  to="/shop"
-                  className="inline-flex items-center gap-2 text-orange-500 font-semibold hover:text-orange-600 transition-colors"
+                <button
+                  type="button"
+                  onClick={() => handleViewAllClick('/shop')}
+                  disabled={isLoadingViewAll}
+                  className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-orange-500 text-white font-semibold hover:bg-orange-600 transition-all shadow-md shadow-orange-500/20 active:scale-95 cursor-pointer disabled:opacity-80"
                 >
-                  View All Footwear
-                  <ArrowRight className="w-4 h-4" />
-                </Link>
+                  {isLoadingViewAll ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Loading Footwear...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>View All Footwear</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
+                </button>
               </div>
             </div>
           </section>
