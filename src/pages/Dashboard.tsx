@@ -39,6 +39,7 @@ import { ListOrdered } from 'lucide-react';
 import { CatalogBatchJob } from '../services/types';
 import { LandingShoeOrderPanel } from '../components/admin/LandingShoeOrderPanel';
 import { pinProductFirst, removeFeaturedProduct, sanitizeFeaturedIds } from '../utils/productOrder';
+import { getColorSwatchStyle, getPrimaryHexForColorName, hasLightColorSwatch } from '../utils/colorResolver';
 
 export function Dashboard({ role }: { role: 'admin' | 'seller' }) {
   const { sellerId } = useParams<{ sellerId: string }>();
@@ -109,7 +110,8 @@ export function Dashboard({ role }: { role: 'admin' | 'seller' }) {
     name: '', brand: '', price: 0, originalPrice: 0, image: '', images: [], category: 'Sneakers', gender: 'Unisex', color: '', colors: [], description: '', inStock: true, stock: 0, sellerId: ''
   });
 
-  const [newColor, setNewColor] = useState({ name: '', hex: '#000000' });
+  const [newColor, setNewColor] = useState({ name: '', hex: '#18181b' });
+  const [manualHexEdited, setManualHexEdited] = useState(false);
 
   useEffect(() => {
     if ((isAdmin || currentSellerId) && hasMoreProducts) {
@@ -319,10 +321,15 @@ export function Dashboard({ role }: { role: 'admin' | 'seller' }) {
   };
 
   const addColorVariant = () => {
-    if (!newColor.name) return;
-    const variant = { ...newColor, images: [] };
+    const trimmedName = newColor.name.trim();
+    if (!trimmedName) return;
+    const resolvedHex = manualHexEdited
+      ? newColor.hex
+      : getPrimaryHexForColorName(trimmedName, newColor.hex);
+    const variant = { name: trimmedName, hex: resolvedHex, images: [] };
     setFormData({ ...formData, colors: [...(formData.colors || []), variant] });
-    setNewColor({ name: '', hex: '#000000' });
+    setNewColor({ name: '', hex: '#18181b' });
+    setManualHexEdited(false);
   };
 
   const removeColorVariant = (index: number) => {
@@ -1129,7 +1136,14 @@ export function Dashboard({ role }: { role: 'admin' | 'seller' }) {
                           <div className="flex flex-wrap gap-3 mb-4">
                             {formData.colors?.map((c, idx) => (
                               <div key={idx} className="flex items-center gap-2 px-3 py-2 bg-white border border-zinc-200 rounded-xl shadow-sm group">
-                                <div className="w-4 h-4 rounded-full border border-zinc-100" style={{ backgroundColor: c.hex }}></div>
+                                <div
+                                  className={`w-4 h-4 rounded-full ${
+                                    hasLightColorSwatch(c.name, c.hex)
+                                      ? 'border border-zinc-300'
+                                      : 'border border-black/10'
+                                  }`}
+                                  style={getColorSwatchStyle(c.name, c.hex)}
+                                />
                                 <span className="text-sm font-bold">{c.name}</span>
                                 <button type="button" onClick={() => removeColorVariant(idx)} className="text-zinc-400 hover:text-red-500">
                                   <X className="w-4 h-4" />
@@ -1137,24 +1151,46 @@ export function Dashboard({ role }: { role: 'admin' | 'seller' }) {
                               </div>
                             ))}
                           </div>
-                          <div className="flex gap-3">
+                          <div className="flex items-center gap-3">
                             <input 
                               type="text" 
-                              placeholder="Color name (e.g. Black)"
+                              placeholder="Color name (e.g. Red or Black & White)"
                               value={newColor.name}
-                              onChange={e => setNewColor({...newColor, name: e.target.value})}
+                              onChange={e => {
+                                const val = e.target.value;
+                                setNewColor(prev => ({
+                                  name: val,
+                                  hex: manualHexEdited ? prev.hex : getPrimaryHexForColorName(val, prev.hex),
+                                }));
+                              }}
                               className="flex-1 px-4 py-3 rounded-2xl border border-zinc-200 focus:ring-2 focus:ring-orange-500 outline-none"
+                            />
+                            <div
+                              title="Swatch preview (multi-color names split automatically)"
+                              className={`w-10 h-10 rounded-full shrink-0 shadow-inner ${
+                                hasLightColorSwatch(newColor.name, manualHexEdited ? newColor.hex : undefined)
+                                  ? 'border border-zinc-300'
+                                  : 'border border-black/10'
+                              }`}
+                              style={getColorSwatchStyle(
+                                newColor.name || 'White',
+                                manualHexEdited ? newColor.hex : undefined
+                              )}
                             />
                             <input 
                               type="color" 
                               value={newColor.hex}
-                              onChange={e => setNewColor({...newColor, hex: e.target.value})}
-                              className="w-14 h-12 p-1 rounded-2xl border border-zinc-200 cursor-pointer"
+                              onChange={e => {
+                                setManualHexEdited(true);
+                                setNewColor({ ...newColor, hex: e.target.value });
+                              }}
+                              title="Fine-tune swatch color"
+                              className="w-12 h-12 p-1 rounded-2xl border border-zinc-200 cursor-pointer"
                             />
                             <button 
                               type="button"
                               onClick={addColorVariant}
-                              className="px-6 py-3 bg-zinc-900 text-white rounded-2xl font-bold hover:bg-zinc-800"
+                              className="px-6 py-3 bg-zinc-900 text-white rounded-2xl font-bold hover:bg-zinc-800 cursor-pointer"
                             >
                               Add
                             </button>

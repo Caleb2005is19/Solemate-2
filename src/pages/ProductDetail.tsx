@@ -15,6 +15,7 @@ import { ShoppingCart, X, Info, Send, User } from 'lucide-react';
 import { reviewService } from '../services/reviewService';
 import { getWhatsAppChatUrl } from '../utils/contactHelpers';
 import { buildCanonicalUrl, slugifyCategory } from '../utils/seoConfig';
+import { getColorSwatchStyle, hasLightColorSwatch } from '../utils/colorResolver';
 import { SHOE_SIZE_CHART } from './SizeGuide';
 
 const SIZES = [7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5, 11, 11.5, 12, 13];
@@ -516,7 +517,7 @@ export function ProductDetail() {
             </div>
 
             {/* Color Selection */}
-            {product.colors && product.colors.length > 0 && (
+            {product.colors && product.colors.length > 0 ? (
               <div className="mb-8">
                 <h3 className="text-sm font-bold text-zinc-900 uppercase tracking-wider mb-4">
                   Select Color: <span className="text-zinc-500 font-medium">{selectedColor}</span>
@@ -525,18 +526,24 @@ export function ProductDetail() {
                   {product.colors.map(color => (
                     <button
                       key={color.name}
+                      type="button"
                       onClick={() => handleColorSelect(color.name)}
-                      className={`group relative p-1 rounded-full border-2 transition-all ${
+                      className={`group relative p-1 rounded-full border-2 transition-all cursor-pointer ${
                         selectedColor === color.name ? 'border-zinc-900 scale-110' : 'border-transparent hover:border-zinc-200'
                       }`}
                       title={color.name}
+                      aria-label={`Select color ${color.name}`}
                     >
-                      <div 
-                        className="w-8 h-8 rounded-full border border-black/10 shadow-inner"
-                        style={{ backgroundColor: color.hex || '#ccc' }}
+                      <div
+                        className={`w-8 h-8 rounded-full shadow-inner ${
+                          hasLightColorSwatch(color.name, color.hex)
+                            ? 'border border-zinc-300'
+                            : 'border border-black/10'
+                        }`}
+                        style={getColorSwatchStyle(color.name, color.hex)}
                       />
                       {selectedColor === color.name && (
-                        <motion.div 
+                        <motion.div
                           layoutId="color-active"
                           className="absolute -inset-1 border-2 border-zinc-900 rounded-full"
                         />
@@ -545,7 +552,24 @@ export function ProductDetail() {
                   ))}
                 </div>
               </div>
-            )}
+            ) : product.color && product.color !== 'Default' ? (
+              <div className="mb-8">
+                <h3 className="text-sm font-bold text-zinc-900 uppercase tracking-wider mb-3">
+                  Colorway
+                </h3>
+                <div className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-full border border-zinc-200 bg-white shadow-2xs">
+                  <span
+                    className={`w-5 h-5 rounded-full shrink-0 ${
+                      hasLightColorSwatch(product.color)
+                        ? 'border border-zinc-300'
+                        : 'border border-black/10'
+                    }`}
+                    style={getColorSwatchStyle(product.color)}
+                  />
+                  <span className="text-sm font-semibold text-zinc-800">{product.color}</span>
+                </div>
+              </div>
+            ) : null}
 
             <div className="mb-8">
               <div className="flex justify-between items-center mb-3">
@@ -1021,13 +1045,21 @@ export function ProductDetail() {
                         {quickViewProduct.colors.map((c, i) => (
                           <button
                             key={i}
+                            type="button"
                             onClick={() => {
                               setQvColor(c.name);
                               setQvImageIndex(0);
                             }}
-                            className={`w-8 h-8 rounded-full border-2 transition-all ${qvColor === c.name ? 'border-zinc-900 scale-110' : 'border-transparent hover:border-zinc-200'}`}
-                            style={{ backgroundColor: c.hex || '#ccc' }}
+                            className={`w-8 h-8 rounded-full border-2 transition-all cursor-pointer ${
+                              qvColor === c.name
+                                ? 'border-zinc-900 scale-110 ring-2 ring-zinc-900/20'
+                                : hasLightColorSwatch(c.name, c.hex)
+                                ? 'border-zinc-300 hover:border-zinc-500'
+                                : 'border-transparent hover:border-zinc-300'
+                            }`}
+                            style={getColorSwatchStyle(c.name, c.hex)}
                             title={c.name}
+                            aria-label={`Select color ${c.name}`}
                           />
                         ))}
                       </div>

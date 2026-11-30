@@ -13,6 +13,7 @@ import { ImageZoom } from '../components/ImageZoom';
 import { FeaturedPromoCard } from '../components/FeaturedPromoCard';
 import { ShoeLayoutSwitcher, getShoeGridClassName } from '../components/ShoeLayoutSwitcher';
 import { ProductCardSkeleton, TopLoadingBar } from '../components/ProductCardSkeleton';
+import { getColorSwatchStyle, hasLightColorSwatch } from '../utils/colorResolver';
 import { isPromoActiveNow } from '../utils/promoHelpers';
 import { getOrderedFeaturedProducts } from '../utils/productOrder';
 import {
@@ -137,7 +138,14 @@ export function Shop() {
   }, [products]);
 
   const genders = ['All', 'Men', 'Women', 'Unisex', 'Kids'];
-  const colors = ['All', ...Array.from(new Set(products.map(p => p.color))).filter(Boolean)];
+  const colors = [
+    'All',
+    ...Array.from(
+      new Set(
+        products.flatMap(p => [p.color, ...(p.colors?.map(c => c.name) || [])])
+      )
+    ).filter((c): c is string => Boolean(c && c !== 'Default')),
+  ];
   const brands = ['All', ...Array.from(new Set(products.map(p => p.brand))).filter(Boolean)];
 
   const orderedProducts = useMemo(
@@ -171,7 +179,9 @@ export function Shop() {
   }
 
   if (selectedColor !== 'All') {
-    filteredProducts = filteredProducts.filter((p) => p.color === selectedColor);
+    filteredProducts = filteredProducts.filter(
+      (p) => p.color === selectedColor || p.colors?.some(c => c.name === selectedColor)
+    );
   }
 
   if (selectedBrand !== 'All') {
@@ -375,14 +385,27 @@ export function Shop() {
                 {colors.map((color) => (
                   <button
                     key={color}
+                    type="button"
                     onClick={() => setSelectedColor(color)}
-                    className={`px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition-colors ${
+                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition-colors cursor-pointer ${
                       selectedColor === color
                         ? 'bg-zinc-900 text-white'
                         : 'bg-white text-zinc-600 hover:bg-zinc-100 border border-zinc-200'
                     }`}
                   >
-                    {color}
+                    {color !== 'All' && (
+                      <span
+                        className={`w-3.5 h-3.5 rounded-full shrink-0 ${
+                          selectedColor === color
+                            ? 'ring-1 ring-white/50'
+                            : hasLightColorSwatch(color)
+                            ? 'border border-zinc-300'
+                            : 'border border-black/10'
+                        }`}
+                        style={getColorSwatchStyle(color)}
+                      />
+                    )}
+                    <span>{color}</span>
                   </button>
                 ))}
               </div>
@@ -678,15 +701,21 @@ export function Shop() {
                         {quickViewProduct.colors.map((c, i) => (
                           <button
                             key={i}
+                            type="button"
                             onClick={() => {
                               setQuickViewColor(c.name);
                               setActiveImageIndex(0);
                             }}
-                            className={`w-8 h-8 rounded-full border-2 transition-all ${
-                              quickViewColor === c.name ? 'border-zinc-900 scale-110' : 'border-transparent hover:border-zinc-200'
+                            className={`w-8 h-8 rounded-full border-2 transition-all cursor-pointer ${
+                              quickViewColor === c.name
+                                ? 'border-zinc-900 scale-110 ring-2 ring-zinc-900/20'
+                                : hasLightColorSwatch(c.name, c.hex)
+                                ? 'border-zinc-300 hover:border-zinc-500'
+                                : 'border-transparent hover:border-zinc-300'
                             }`}
-                            style={{ backgroundColor: c.hex || '#ccc' }}
+                            style={getColorSwatchStyle(c.name, c.hex)}
                             title={c.name}
+                            aria-label={`Select color ${c.name}`}
                           />
                         ))}
                       </div>

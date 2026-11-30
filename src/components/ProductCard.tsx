@@ -5,6 +5,7 @@ import { motion } from 'motion/react';
 import { Heart, Eye, ShoppingCart, Link as LinkIcon, Check, ArrowRight } from 'lucide-react';
 import { ShoeLayoutMode, useCart } from '../context/CartContext';
 import { formatPrice } from '../utils';
+import { getColorSwatchStyle, hasLightColorSwatch } from '../utils/colorResolver';
 import { ImageWithSkeleton } from './ImageWithSkeleton';
 
 interface ProductCardProps {
@@ -150,14 +151,16 @@ export function ProductCard({ product, onQuickView, layout }: ProductCardProps) 
               </p>
             )}
 
-            {product.colors && product.colors.length > 0 && (
+            {product.colors && product.colors.length > 0 ? (
               <div className="flex items-center gap-2 mt-3">
                 <div className="flex gap-1.5">
                   {product.colors.slice(0, 5).map((c, i) => (
                     <div
                       key={i}
-                      className="w-3.5 h-3.5 rounded-full border border-zinc-200 shadow-sm"
-                      style={{ backgroundColor: c.hex || '#ccc' }}
+                      className={`w-3.5 h-3.5 rounded-full shadow-sm ${
+                        hasLightColorSwatch(c.name, c.hex) ? 'border border-zinc-300' : 'border border-black/10'
+                      }`}
+                      style={getColorSwatchStyle(c.name, c.hex)}
                       title={c.name}
                     />
                   ))}
@@ -166,7 +169,18 @@ export function ProductCard({ product, onQuickView, layout }: ProductCardProps) 
                   <span className="text-[11px] text-zinc-400 font-medium">+{product.colors.length - 5} more</span>
                 )}
               </div>
-            )}
+            ) : product.color && product.color !== 'Default' ? (
+              <div className="flex items-center gap-1.5 mt-3">
+                <div
+                  className={`w-3.5 h-3.5 rounded-full shadow-sm ${
+                    hasLightColorSwatch(product.color) ? 'border border-zinc-300' : 'border border-black/10'
+                  }`}
+                  style={getColorSwatchStyle(product.color)}
+                  title={product.color}
+                />
+                <span className="text-[11px] text-zinc-500 font-medium">{product.color}</span>
+              </div>
+            ) : null}
           </div>
 
           <div className="mt-4 pt-4 border-t border-zinc-100 flex flex-wrap items-center justify-between gap-3">
@@ -324,13 +338,15 @@ export function ProductCard({ product, onQuickView, layout }: ProductCardProps) 
         </div>
 
         {/* Color Swatches */}
-        {product.colors && product.colors.length > 0 && (
+        {product.colors && product.colors.length > 0 ? (
           <div className="flex gap-1.5 mb-2.5 sm:mb-3">
             {product.colors.slice(0, 4).map((c, i) => (
               <div 
                 key={i}
-                className="w-3 h-3 rounded-full border border-zinc-200 shadow-sm"
-                style={{ backgroundColor: c.hex || '#ccc' }}
+                className={`w-3 h-3 rounded-full shadow-sm ${
+                  hasLightColorSwatch(c.name, c.hex) ? 'border border-zinc-300' : 'border border-black/10'
+                }`}
+                style={getColorSwatchStyle(c.name, c.hex)}
                 title={c.name}
               />
             ))}
@@ -338,7 +354,18 @@ export function ProductCard({ product, onQuickView, layout }: ProductCardProps) 
               <span className="text-[10px] text-zinc-400 font-medium">+{product.colors.length - 4}</span>
             )}
           </div>
-        )}
+        ) : product.color && product.color !== 'Default' ? (
+          <div className="flex items-center gap-1.5 mb-2.5 sm:mb-3">
+            <div
+              className={`w-3 h-3 rounded-full shadow-sm shrink-0 ${
+                hasLightColorSwatch(product.color) ? 'border border-zinc-300' : 'border border-black/10'
+              }`}
+              style={getColorSwatchStyle(product.color)}
+              title={product.color}
+            />
+            <span className="text-[10px] text-zinc-400 font-medium truncate">{product.color}</span>
+          </div>
+        ) : null}
 
         <div className="mt-auto flex flex-wrap items-center justify-between gap-1">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
